@@ -30,6 +30,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         return;
       }
+
+      if (tab.url.includes('linkedin.com')) {
+        ytWrap.style.display = 'block';
+        defaultWrap.style.display = 'none';
+        dlBtn.textContent = 'LinkedIn Videosunu İndir';
+        videoName.textContent = tab.title ? tab.title.replace(/\s*\|\s*LinkedIn.*$/i, '') : 'LinkedIn Sayfası';
+
+        dlBtn.addEventListener('click', async () => {
+          let ctx = null;
+          const ask = () => chrome.tabs.sendMessage(tab.id, { type: 'NIMTUBE_LI_COLLECT', mode: 'visible' });
+          try {
+            ctx = await ask();
+          } catch {
+            try {
+              await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
+              ctx = await ask();
+            } catch {}
+          }
+          const payload = ctx?.targetUrl || ctx?.streamUrl ? ctx : { targetUrl: tab.url };
+          chrome.runtime.sendMessage({ type: 'OPEN_NIMTUBE', payload }, () => window.close());
+        });
+        return;
+      }
     }
   } catch (e) {
     console.warn(e);

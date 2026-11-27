@@ -20,6 +20,9 @@ import {
 } from './storage/byteSink';
 import { isExtensionAvailable, resolveVideoViaExtension } from './extension/extensionBridge';
 import { parseInnertubeOutput } from './extractor/innertubeParser';
+import { isLinkedInUrl, extractLinkedInInfo } from './extractor/linkedinExtractor';
+import { isTwitterUrl, extractTwitterInfo } from './extractor/twitterExtractor';
+import { downloadHlsStreamWithProgress, remuxFmp4ToMp4, resolveHlsRenditions } from './network/hlsDownloader';
 
 const GB = 1024 * 1024 * 1024;
 /** Above this size, in-memory fallback would crash the tab. */
@@ -148,7 +151,29 @@ class NimTubeEngine {
   }
 
   // Extract video info and formats
-  public async extractInfo(url: string, settings: AppSettings): Promise<VideoInfo> {
+  public async extractInfo(
+    url: string,
+    settings: AppSettings,
+    hints?: {
+      streamUrl?: string;
+      title?: string;
+      thumbnailUrl?: string;
+      author?: string;
+      isQuote?: boolean;
+      quotedUrl?: string;
+      clipIndex?: number;
+    }
+  ): Promise<VideoInfo> {
+    // 0. LinkedIn URL detection and extraction
+    if (isLinkedInUrl(url)) {
+      return await extractLinkedInInfo(url, settings, hints);
+    }
+
+    // 0b. Twitter (X) URL detection and extraction
+    if (isTwitterUrl(url)) {
+      return await extractTwitterInfo(url, settings, hints);
+    }
+
     // 1. If Chrome extension bridge is active, resolve directly from user browser (0 server, 0 CORS)
     if (isExtensionAvailable()) {
       const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))([\w-]{11})/);
@@ -264,8 +289,87 @@ class NimTubeEngine {
       const duration = videoInfo.duration || 0;
       const videoBytes = estimateSize(format, duration, 5000);
 
-      if (!format.isAdaptive) {
-        // --- 1. SINGLE STREAM DIRECT DOWNLOAD (e.g. 720p / 360p) ---
+      const isHls =
+        format.formatId.startsWith('li-hls') ||
+        format.formatId.startsWith('hls') ||
+        /\.m3u8(?:$|\?)/i.test(format.url) ||
+        /\/playlist\/vid\/(?:pl|dynamic)\//i.test(format.url);
+
+      if (isHls) {
+        // --- HLS STREAM DOWNLOAD (LinkedIn Live / Event recordings, generic HLS) ---
+        await this.checkStorage(session.userHandle ? 0 : videoBytes);
+
+        onProgress({
+          ...idleProgress(`${format.qualityLabel} akışı hazırlanıyor...`),
+          stage: 'downloading_video',
+          totalBytes: format.filesize || 0,
+          speedFormatted: '0 MB/s',
+        });
+
+        // 1. Resolve renditions (master playlist -> best video variant + separate audio, if any)
+        const renditions = format.audioUrl
+          ? { videoUrl: format.url, audioUrl: format.audioUrl }
+          : await resolveHlsRenditions(format.url, signal);
+        const videoSpan = renditions.audioUrl ? 0.7 : 0.9;
+
+        // 2. Download segments (parallel fetch, strictly ordered writes)
+        const videoBlob = await downloadHlsStreamWithProgress({
+          playlistUrl: renditions.videoUrl,
+          sink: await session.temp('hls_video', 'video/mp4'),
+          onProgress: this.scaleProgress(onProgress, 'downloading_video', 0, videoSpan, `${format.qualityLabel} indiriliyor`),
+          signal,
+          concurrency: 12,
+        });
+
+        let audioBlob: Blob | null = null;
+        if (renditions.audioUrl) {
+          audioBlob = await downloadHlsStreamWithProgress({
+            playlistUrl: renditions.audioUrl,
+            sink: await session.temp('hls_audio', 'audio/mp4'),
+            onProgress: this.scaleProgress(onProgress, 'downloading_audio', Math.round(videoSpan * 100), 0.2, 'Ses indiriliyor'),
+            signal,
+            concurrency: 12,
+          });
+        }
+
+        // 3. Lossless MP4 remux (real duration + sample tables => seekable in every player)
+        onProgress({ ...idleProgress('Video hazırlanıyor (kayıpsız MP4)...'), stage: 'muxing', percentage: 90 });
+        const reportMux = (pct: number) =>
+          onProgress({
+            ...idleProgress(`Video hazırlanıyor: %${pct}`),
+            stage: 'muxing',
+            percentage: 90 + Math.round(pct * 0.08),
+          });
+
+        let finalFile: Blob;
+        if (audioBlob) {
+          const { losslessMux } = await import('./muxer/streamMuxer');
+          const muxResult = await losslessMux({
+            videoBlob,
+            audioBlob,
+            outputExt: 'mp4',
+            createOutputSink: () => session.output('video/mp4'),
+            durationSeconds: duration,
+            signal,
+            onProgress: (pct) => reportMux(pct),
+          });
+          finalFile = muxResult.blob;
+        } else {
+          const outputSink = await session.output('video/mp4');
+          try {
+            finalFile = await remuxFmp4ToMp4({ inputBlob: videoBlob, outputSink, signal, onProgress: reportMux });
+          } catch (remuxErr: any) {
+            if (remuxErr?.name === 'AbortError' || signal.aborted) throw remuxErr;
+            console.warn('[NimTube Engine] HLS remux failed, delivering raw stream:', remuxErr);
+            await outputSink.abort().catch(() => {});
+            finalFile = videoBlob;
+          }
+        }
+
+        onProgress({ ...idleProgress('Dosya kaydediliyor...'), stage: 'saving', percentage: 99 });
+        await session.deliver(finalFile, `${baseName}.mp4`);
+      } else if (!format.isAdaptive) {
+        // --- 1. SINGLE STREAM DIRECT DOWNLOAD (e.g. 720p / 360p / LinkedIn MP4) ---
         await this.checkStorage(session.userHandle ? 0 : videoBytes);
 
         onProgress({
@@ -528,10 +632,11 @@ class NimTubeEngine {
     const signal = this.abortController.signal;
     const session = new DownloadSession();
 
-    const isWebm = audioFormat.ext === 'webm' || audioFormat.audioCodec?.includes('opus');
-    const finalExt = isWebm ? 'webm' : 'm4a';
-    const mimeType = isWebm ? 'audio/webm' : 'audio/mp4';
-    const label = targetType === 'mp3' ? 'AUDIO' : targetType.toUpperCase();
+    const isMp3 = targetType === 'mp3';
+    const isWebm = !isMp3 && (audioFormat.ext === 'webm' || audioFormat.audioCodec?.includes('opus'));
+    const finalExt = isMp3 ? 'mp3' : isWebm ? 'webm' : 'm4a';
+    const mimeType = isMp3 ? 'audio/mpeg' : isWebm ? 'audio/webm' : 'audio/mp4';
+    const label = isMp3 ? 'MP3' : targetType.toUpperCase();
     const filename = sanitizeFilename(`${videoInfo.title} [${label}].${finalExt}`);
 
     try {
@@ -545,25 +650,148 @@ class NimTubeEngine {
       const audioBytes = estimateSize(audioFormat, videoInfo.duration || 0, 160);
       await this.checkStorage(session.userHandle ? 0 : audioBytes);
 
-      onProgress({
-        ...idleProgress('Ses indiriliyor...'),
-        stage: 'downloading_audio',
-        totalBytes: audioFormat.filesize || 0,
-        speedFormatted: '0 MB/s',
-      });
+      const isHls =
+        audioFormat.formatId.startsWith('hls') ||
+        audioFormat.formatId.includes('hls') ||
+        /\.m3u8(?:$|\?)/i.test(audioFormat.url) ||
+        /\/playlist\/vid\/(?:pl|dynamic)\//i.test(audioFormat.url);
 
-      const file = await downloadStreamWithProgress({
-        url: audioFormat.url,
-        proxyUrl: settings.corsProxyUrl,
-        sink: await session.output(mimeType),
-        onProgress: this.scaleProgress(onProgress, 'downloading_audio', 0, 0.98, 'Ses indiriliyor'),
-        signal,
-        expectedDurationSeconds: videoInfo.duration,
-        knownFilesize: audioFormat.filesize,
-      });
+      const needsExtraction =
+        isHls ||
+        audioFormat.hasVideo ||
+        audioFormat.formatId.startsWith('li-') ||
+        /\.mp4(?:\?|$)/i.test(audioFormat.url);
 
-      onProgress({ ...idleProgress('Ses dosyası kaydediliyor...'), stage: 'saving', percentage: 99 });
-      await session.deliver(file, filename);
+      let cleanAudioBlob: Blob;
+
+      if (needsExtraction) {
+        // --- STEP 1: EXTRACT CLEAN AUDIO FROM COMBINED / HLS MEDIA ---
+        onProgress({
+          ...idleProgress('Ses akışı hazırlanıyor...'),
+          stage: 'downloading_audio',
+          totalBytes: audioFormat.filesize || 0,
+          speedFormatted: '0 MB/s',
+        });
+
+        let sourceBlob: Blob;
+        const downloadSpan = isMp3 ? 0.6 : 0.85;
+
+        if (isHls) {
+          const renditions = audioFormat.audioUrl
+            ? { videoUrl: audioFormat.url, audioUrl: audioFormat.audioUrl }
+            : await resolveHlsRenditions(audioFormat.url, signal);
+          const hlsAudioUrl = renditions.audioUrl || renditions.videoUrl;
+
+          sourceBlob = await downloadHlsStreamWithProgress({
+            playlistUrl: hlsAudioUrl,
+            sink: await session.temp('hls_audio_src', 'video/mp4'),
+            onProgress: this.scaleProgress(onProgress, 'downloading_audio', 0, downloadSpan, 'Ses akışı indiriliyor'),
+            signal,
+            concurrency: 12,
+          });
+        } else {
+          sourceBlob = await downloadStreamWithProgress({
+            url: audioFormat.url,
+            proxyUrl: settings.corsProxyUrl,
+            sink: await session.temp('mp4_audio_src', 'video/mp4'),
+            onProgress: this.scaleProgress(onProgress, 'downloading_audio', 0, downloadSpan, 'Ses indiriliyor'),
+            signal,
+            expectedDurationSeconds: videoInfo.duration,
+            knownFilesize: audioFormat.filesize,
+          });
+        }
+
+        onProgress({
+          ...idleProgress('Kayıpsız ses ayrıştırılıyor...'),
+          stage: 'muxing',
+          percentage: isMp3 ? 60 : 85,
+        });
+
+        const { extractAudioTrack } = await import('./muxer/streamMuxer');
+        const audioResult = await extractAudioTrack({
+          sourceBlob,
+          // When converting to MP3 later, use an intermediate memory/temp sink; otherwise output directly
+          createOutputSink: isMp3 ? undefined : () => session.output(mimeType),
+          signal,
+          onProgress: (pct, msg) => {
+            onProgress({
+              ...idleProgress(msg),
+              stage: 'muxing',
+              percentage: isMp3 ? 60 + Math.round(pct * 0.1) : 85 + Math.round(pct * 0.13),
+            });
+          },
+        });
+
+        cleanAudioBlob = audioResult.blob;
+      } else if (isMp3) {
+        // --- STEP 1B: DOWNLOAD STANDALONE AUDIO STREAM FOR MP3 CONVERSION ---
+        onProgress({
+          ...idleProgress('Ses indiriliyor...'),
+          stage: 'downloading_audio',
+          totalBytes: audioFormat.filesize || 0,
+          speedFormatted: '0 MB/s',
+        });
+
+        cleanAudioBlob = await downloadStreamWithProgress({
+          url: audioFormat.url,
+          proxyUrl: settings.corsProxyUrl,
+          sink: await session.temp('raw_audio_src'),
+          onProgress: this.scaleProgress(onProgress, 'downloading_audio', 0, 0.65, 'Ses indiriliyor'),
+          signal,
+          expectedDurationSeconds: videoInfo.duration,
+          knownFilesize: audioFormat.filesize,
+        });
+      } else {
+        // --- DIRECT LOSSLESS DOWNLOAD (e.g. YouTube M4A / WebM directly to output) ---
+        onProgress({
+          ...idleProgress('Ses indiriliyor...'),
+          stage: 'downloading_audio',
+          totalBytes: audioFormat.filesize || 0,
+          speedFormatted: '0 MB/s',
+        });
+
+        cleanAudioBlob = await downloadStreamWithProgress({
+          url: audioFormat.url,
+          proxyUrl: settings.corsProxyUrl,
+          sink: await session.output(mimeType),
+          onProgress: this.scaleProgress(onProgress, 'downloading_audio', 0, 0.98, 'Ses indiriliyor'),
+          signal,
+          expectedDurationSeconds: videoInfo.duration,
+          knownFilesize: audioFormat.filesize,
+        });
+      }
+
+      // --- STEP 2: CONVERT TO MP3 IF REQUESTED ---
+      if (isMp3) {
+        onProgress({
+          ...idleProgress('MP3 formatına dönüştürülüyor...'),
+          stage: 'converting_audio',
+          percentage: 70,
+        });
+
+        const kbps = settings.audioBitrate ? parseInt(settings.audioBitrate, 10) : 320;
+        const { convertBlobToMp3 } = await import('./audio/mp3Converter');
+        const mp3Blob = await convertBlobToMp3({
+          audioBlob: cleanAudioBlob,
+          bitrateKbps: kbps || 320,
+          signal,
+          onProgress: (pct, msg) => {
+            onProgress({
+              ...idleProgress(msg),
+              stage: 'converting_audio',
+              percentage: 70 + Math.round(pct * 0.28),
+            });
+          },
+        });
+
+        await session.disposeTemps();
+        onProgress({ ...idleProgress('MP3 dosyası kaydediliyor...'), stage: 'saving', percentage: 99 });
+        await session.deliver(mp3Blob, filename);
+      } else {
+        await session.disposeTemps();
+        onProgress({ ...idleProgress('Ses dosyası kaydediliyor...'), stage: 'saving', percentage: 99 });
+        await session.deliver(cleanAudioBlob, filename);
+      }
 
       onProgress({ ...idleProgress('İndirme tamamlandı!'), stage: 'completed', percentage: 100 });
       return true;

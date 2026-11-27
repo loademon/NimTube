@@ -3,7 +3,8 @@ import { AlertCircle, ArrowRight } from 'lucide-react';
 import { Header } from './components/Header';
 import { UrlInput } from './components/UrlInput';
 import { VideoCard } from './components/VideoCard';
-import { FormatSelector } from './components/FormatSelector';
+import { TwitterCard } from './components/TwitterCard';
+import { StudioHub } from './components/StudioHub';
 import { DownloadProgress } from './components/DownloadProgress';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryModal } from './components/HistoryModal';
@@ -23,7 +24,7 @@ import type {
   AppSettings 
 } from './core/types';
 
-export const isAppleDevice = (): boolean => {
+const isAppleDevice = (): boolean => {
   if (typeof navigator === 'undefined') return false;
   return (
     /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
@@ -102,6 +103,7 @@ export const App: React.FC = () => {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [videoInfo, setVideoInfo] = useState<VideoInfo | null>(null);
+  const [selectedClipIndex, setSelectedClipIndex] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -134,14 +136,26 @@ export const App: React.FC = () => {
   }, []);
 
   // Handle URL search
-  const handleSearch = async (url: string) => {
+  const handleSearch = async (
+    url: string,
+    hints?: {
+      streamUrl?: string;
+      title?: string;
+      thumbnailUrl?: string;
+      author?: string;
+      isQuote?: boolean;
+      quotedUrl?: string;
+      clipIndex?: number;
+    }
+  ) => {
     setIsLoading(true);
     setStatusMessage(lang === 'tr' ? 'Video bilgileri alınıyor...' : 'Fetching video info...');
     setVideoInfo(null);
+    setSelectedClipIndex(null);
     setSearchError(null);
 
     try {
-      const info = await engine.extractInfo(url, settings);
+      const info = await engine.extractInfo(url, settings, hints);
       setVideoInfo(info);
       setStatusMessage('');
     } catch (err: any) {
@@ -174,7 +188,9 @@ export const App: React.FC = () => {
     } else if (videoInfo?.title) {
       document.title = `${videoInfo.title} — NimTube`;
     } else {
-      document.title = 'NimTube — Pure Client-Side YouTube Studio & Downloader';
+      document.title = lang === 'tr'
+        ? 'NimTube — İstemci Taraflı Video ve Ses İndirici'
+        : 'NimTube — Pure Client-Side Video & Audio Downloader';
     }
   }, [activeView, lang, videoInfo]);
 
@@ -200,9 +216,34 @@ export const App: React.FC = () => {
       }
     }
 
+    const streamUrl = params.get('streamUrl');
+    const title = params.get('title');
+    const thumb = params.get('thumb');
+    const author = params.get('author');
+    const clipParam = params.get('clip');
+    const isQuote = params.get('isQuote') === 'true';
+    const quotedUrl = params.get('quotedUrl');
+
+    if (clipParam !== null && !isNaN(parseInt(clipParam, 10))) {
+      setSelectedClipIndex(parseInt(clipParam, 10));
+    }
+
+    // If target is generic feed or missing, but streamUrl is provided, use streamUrl as target
+    if ((!target || (target.includes('linkedin.com/feed') && !target.includes('/update/'))) && streamUrl) {
+      target = streamUrl;
+    }
+
     if (target) {
       setInitialSearchUrl(target);
-      handleSearch(target);
+      handleSearch(target, {
+        streamUrl: streamUrl || undefined,
+        title: title || undefined,
+        thumbnailUrl: thumb || undefined,
+        author: author || undefined,
+        isQuote: isQuote || undefined,
+        quotedUrl: quotedUrl || undefined,
+        clipIndex: clipParam !== null ? parseInt(clipParam, 10) : undefined,
+      });
     }
   }, []);
 
@@ -316,7 +357,15 @@ export const App: React.FC = () => {
       />
 
       {/* Main Container */}
-      <main className={`flex-1 w-full mx-auto px-4 py-6 flex flex-col justify-start ${activeView === 'extension' ? 'max-w-3xl' : 'max-w-2xl'}`}>
+      <main
+        className={`flex-1 w-full mx-auto px-4 py-6 flex flex-col justify-start transition-all duration-300 ease-out ${
+          activeView === 'extension'
+            ? 'max-w-3xl'
+            : videoInfo
+            ? 'max-w-6xl'
+            : 'max-w-2xl'
+        }`}
+      >
         {activeView === 'extension' ? (
           <ExtensionPage
             lang={lang}
@@ -400,30 +449,64 @@ export const App: React.FC = () => {
               </div>
             ) : null}
 
-            <UrlInput
-              onSearch={handleSearch}
-              isLoading={isLoading}
-              statusMessage={statusMessage}
-              lang={lang}
-              initialUrl={initialSearchUrl}
-              errorMessage={searchError}
-              onClearError={() => setSearchError(null)}
-            />
-
-            {/* Video & Format Details */}
-            {videoInfo && (
-              <div className="animate-in fade-in slide-in-from-bottom-2 duration-200">
-                <VideoCard video={videoInfo} lang={lang} />
-                <FormatSelector
-                  video={videoInfo}
-                  settings={settings}
-                  isDownloading={isDownloading}
-                  onDownloadVideo={handleDownloadVideo}
-                  onDownloadAudio={handleDownloadAudio}
-                  onDownloadSubtitle={handleDownloadSubtitle}
-                  onUpdateSettings={(newPartial) => setSettings({ ...settings, ...newPartial })}
+            {/* Initial Centered View */}
+            {!videoInfo ? (
+              <div className="w-full">
+                <UrlInput
+                  onSearch={handleSearch}
+                  isLoading={isLoading}
+                  statusMessage={statusMessage}
                   lang={lang}
+                  initialUrl={initialSearchUrl}
+                  errorMessage={searchError}
+                  onClearError={() => setSearchError(null)}
+                  hasVideo={false}
                 />
+              </div>
+            ) : (
+              /* Master-Detail Split View (Left: Input + Native Card, Right: Studio Hub) */
+              <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-6 items-start animate-in fade-in duration-300">
+                {/* Left Column: Search Bar & Authentic Card Preview */}
+                <div className="flex flex-col gap-3 min-w-0">
+                  <UrlInput
+                    onSearch={handleSearch}
+                    isLoading={isLoading}
+                    statusMessage={statusMessage}
+                    lang={lang}
+                    initialUrl={initialSearchUrl}
+                    errorMessage={searchError}
+                    onClearError={() => setSearchError(null)}
+                    hasVideo={true}
+                    onReset={() => {
+                      setVideoInfo(null);
+                      setSelectedClipIndex(null);
+                      setInitialSearchUrl('');
+                    }}
+                  />
+
+                  {videoInfo.platform === 'twitter' ||
+                  videoInfo.originalUrl.includes('twitter.com') ||
+                  videoInfo.originalUrl.includes('x.com') ? (
+                    <TwitterCard video={videoInfo} lang={lang} />
+                  ) : (
+                    <VideoCard video={videoInfo} lang={lang} />
+                  )}
+                </div>
+
+                {/* Right Column: Studio Hub (Video/Audio, Tweet Card Exporter, Photos, Text) */}
+                <div className="flex flex-col gap-3 min-w-0">
+                  <StudioHub
+                    video={videoInfo}
+                    settings={settings}
+                    isDownloading={isDownloading}
+                    onDownloadVideo={handleDownloadVideo}
+                    onDownloadAudio={handleDownloadAudio}
+                    onDownloadSubtitle={handleDownloadSubtitle}
+                    onUpdateSettings={(newPartial) => setSettings({ ...settings, ...newPartial })}
+                    lang={lang}
+                    initialClipIndex={selectedClipIndex}
+                  />
+                </div>
               </div>
             )}
           </>

@@ -12,6 +12,7 @@ interface FormatSelectorProps {
   onDownloadSubtitle: (subtitle: SubtitleTrack) => void;
   onUpdateSettings?: (partial: Partial<AppSettings>) => void;
   lang: Language;
+  selectedClipIndex?: number | null;
 }
 
 export const FormatSelector: React.FC<FormatSelectorProps> = ({
@@ -23,16 +24,23 @@ export const FormatSelector: React.FC<FormatSelectorProps> = ({
   onDownloadSubtitle,
   onUpdateSettings,
   lang,
+  selectedClipIndex,
 }) => {
   const [activeTab, setActiveTab] = useState<'video' | 'audio' | 'subtitles'>('video');
 
   const t = translations[lang].formats;
 
+  // Filter formats if a specific video clip is selected
+  const candidateFormats =
+    selectedClipIndex !== null && selectedClipIndex !== undefined
+      ? video.formats.filter((f) => f.qualityLabel.includes(`Klip ${selectedClipIndex + 1}`))
+      : video.formats;
+
   // Filter unique resolutions
   const uniqueVideoFormats: VideoFormat[] = [];
   const seenLabels = new Set<string>();
 
-  for (const f of video.formats) {
+  for (const f of candidateFormats) {
     if (f.hasVideo && !seenLabels.has(f.qualityLabel)) {
       seenLabels.add(f.qualityLabel);
       uniqueVideoFormats.push(f);
@@ -40,7 +48,7 @@ export const FormatSelector: React.FC<FormatSelectorProps> = ({
   }
 
   const bestAudioFormat =
-    video.audioFormats[0] || video.formats.find((f) => f.hasAudio && !f.hasVideo) || video.formats[0];
+    video.audioFormats[0] || candidateFormats.find((f) => f.hasAudio && !f.hasVideo) || candidateFormats[0];
 
   return (
     <div className="pro-card p-4">
@@ -109,49 +117,57 @@ export const FormatSelector: React.FC<FormatSelectorProps> = ({
 
       {/* --- VIDEO TAB --- */}
       {activeTab === 'video' && (
-        <div className="divide-y divide-zinc-800/60 light:divide-zinc-200">
-          {uniqueVideoFormats.map((format) => {
-            const willBeMp4 = settings.macCompatibilityMode || !format.ext?.includes('webm');
+        uniqueVideoFormats.length > 0 ? (
+          <div className="divide-y divide-zinc-800/60 light:divide-zinc-200">
+            {uniqueVideoFormats.map((format) => {
+              const willBeMp4 = settings.macCompatibilityMode || !format.ext?.includes('webm');
 
-            return (
-              <div
-                key={format.formatId + format.qualityLabel}
-                className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xs sm:text-sm font-semibold text-zinc-200 light:text-zinc-800">
-                    {format.qualityLabel}
-                  </span>
-
-                  {format.fps && format.fps >= 50 && (
-                    <span className="text-[10px] font-mono text-zinc-400 px-1.5 py-0.5 rounded bg-zinc-800/60 border border-zinc-700/40">
-                      {format.fps}fps
-                    </span>
-                  )}
-
-                  <span className="text-[11px] font-mono text-zinc-500 uppercase">
-                    {willBeMp4 ? 'MP4' : 'WEBM'}
-                  </span>
-
-                  {format.filesizeFormatted && (
-                    <span className="text-[11px] font-mono text-zinc-500">
-                      • {format.filesizeFormatted}
-                    </span>
-                  )}
-                </div>
-
-                <button
-                  onClick={() => onDownloadVideo(format)}
-                  disabled={isDownloading}
-                  className="btn-solid px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+              return (
+                <div
+                  key={format.formatId + format.qualityLabel}
+                  className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{t.download}</span>
-                </button>
-              </div>
-            );
-          })}
-        </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs sm:text-sm font-semibold text-zinc-200 light:text-zinc-800">
+                      {format.qualityLabel}
+                    </span>
+
+                    {format.fps && format.fps >= 50 && (
+                      <span className="text-[10px] font-mono text-zinc-400 px-1.5 py-0.5 rounded bg-zinc-800/60 border border-zinc-700/40">
+                        {format.fps}fps
+                      </span>
+                    )}
+
+                    <span className="text-[11px] font-mono text-zinc-500 uppercase">
+                      {willBeMp4 ? 'MP4' : 'WEBM'}
+                    </span>
+
+                    {format.filesizeFormatted && (
+                      <span className="text-[11px] font-mono text-zinc-500">
+                        • {format.filesizeFormatted}
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => onDownloadVideo(format)}
+                    disabled={isDownloading}
+                    className="btn-solid px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{t.download}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="py-6 text-center text-xs text-zinc-400">
+            {lang === 'tr'
+              ? 'Bu gönderi için indirilebilir video akışı bulunamadı. Yukarıdaki araçlarla metin ve görselleri kaydedebilirsiniz.'
+              : 'No video stream found for this post. Use the studio tools above to export text or images.'}
+          </div>
+        )
       )}
 
       {/* --- AUDIO TAB --- */}

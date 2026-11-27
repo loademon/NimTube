@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NimTube — Pure Client-Side YouTube Studio & Downloader</title>
-    <meta name="title" content="NimTube — Pure Client-Side YouTube Studio & Downloader" />
-    <meta name="description" content="NimTube is an open-source, client-side YouTube video downloader and audio converter. Download YouTube videos in 4K, 1440p, 1080p, 60fps and extract audio at full speed using 64-bit Mediabunny." />
-    <meta name="keywords" content="NimTube, NimTube YouTube Downloader, YouTube video indir, YouTube mp3 dönüştürücü, client-side youtube downloader, 4k youtube downloader, open source youtube downloader, mediabunny youtube downloader, nimtube downloader, youtube video indirme programı" />
+    <title>NimTube — Pure Client-Side Video & Audio Downloader</title>
+    <meta name="title" content="NimTube — Pure Client-Side Video & Audio Downloader" />
+    <meta name="description" content="NimTube is an open-source, pure client-side video downloader and audio converter. Download web videos, posts, and livestreams in 4K, 1080p, 60fps and extract audio at full speed using 64-bit Mediabunny." />
+    <meta name="keywords" content="NimTube, NimTube Downloader, YouTube video indir, LinkedIn video indir, LinkedIn video downloader, LinkedIn live indir, YouTube mp3 dönüştürücü, client-side video downloader, 4k youtube downloader, open source video downloader, mediabunny downloader, nimtube downloader" />
     <meta name="author" content="NimTube" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#09090b" />
@@ -20,23 +20,23 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="NimTube" />
     <meta property="og:url" content="https://nimtube.tr/" />
-    <meta property="og:title" content="NimTube — Pure Client-Side YouTube Studio & Downloader" />
-    <meta property="og:description" content="Download YouTube videos and audio at full quality (4K, 1080p, M4A/MP3) directly in your browser with 64-bit Mediabunny. Zero server bandwidth, 100% your IP." />
+    <meta property="og:title" content="NimTube — Pure Client-Side Video & Audio Downloader" />
+    <meta property="og:description" content="Download web videos, posts, and livestreams at full quality (4K, 1080p, M4A/MP3) directly in your browser with 64-bit Mediabunny. Zero server bandwidth, 100% your IP." />
     <meta property="og:image" content="https://nimtube.tr/og-image.png" />
     <meta property="og:image:secure_url" content="https://nimtube.tr/og-image.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="NimTube — Pure Client-Side YouTube Studio & Downloader" />
+    <meta property="og:image:alt" content="NimTube — Pure Client-Side Video & Audio Downloader" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:locale:alternate" content="tr_TR" />
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="NimTube — Pure Client-Side YouTube Studio & Downloader" />
-    <meta name="twitter:description" content="Download YouTube videos and audio at full quality (4K, 1080p, M4A/MP3) directly in your browser with 64-bit Mediabunny. Zero server limits." />
+    <meta name="twitter:title" content="NimTube — Pure Client-Side Video & Audio Downloader" />
+    <meta name="twitter:description" content="Download web videos and livestreams at full quality (4K, 1080p, M4A/MP3) directly in your browser with 64-bit Mediabunny. Zero server limits." />
     <meta name="twitter:image" content="https://nimtube.tr/og-image.png" />
-    <meta name="twitter:image:alt" content="NimTube — Pure Client-Side YouTube Studio & Downloader" />
+    <meta name="twitter:image:alt" content="NimTube — Pure Client-Side Video & Audio Downloader" />
 
     <!-- Schema.org Structured Data -->
     <script type="application/ld+json">
@@ -51,9 +51,12 @@
           "alternateName": [
             "NimTube Downloader",
             "NimTube YouTube Downloader",
+            "NimTube LinkedIn Downloader",
+            "NimTube Twitter Downloader",
+            "NimTube X Downloader",
             "NimTube Studio"
           ],
-          "description": "Pure Client-Side YouTube Studio & Downloader using 64-bit Mediabunny and parallel chunk streaming.",
+          "description": "Pure Client-Side YouTube, LinkedIn & Twitter (X) Video Downloader using 64-bit Mediabunny and parallel chunk streaming.",
           "image": "https://nimtube.tr/og-image.png"
         },
         {
@@ -64,7 +67,7 @@
           "applicationCategory": "MultimediaApplication",
           "operatingSystem": "All modern web browsers (Chrome, Edge, Brave, Opera, Firefox)",
           "browserRequirements": "Requires modern JavaScript and MediaSource support",
-          "softwareVersion": "1.1.0",
+          "softwareVersion": "1.2.0",
           "image": "https://nimtube.tr/og-image.png",
           "screenshot": "https://nimtube.tr/og-image.png",
           "offers": {
@@ -72,7 +75,7 @@
             "price": "0",
             "priceCurrency": "USD"
           },
-          "description": "Client-side web application to download YouTube videos in 4K/1080p and extract audio to MP3 using local browser processing."
+          "description": "Client-side web application to download YouTube, LinkedIn and Twitter (X) videos in 4K/1080p and extract audio to MP3 using local browser processing."
         },
         {
           "@type": "FAQPage",
@@ -83,7 +86,15 @@
               "name": "What is NimTube?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "NimTube is a client-side open-source YouTube downloader and audio converter that runs entirely in your browser using 64-bit Mediabunny and WebCodecs. It bypasses server throttling and downloads videos directly to your device."
+                "text": "NimTube is a client-side open-source YouTube and LinkedIn video downloader and audio converter that runs entirely in your browser using 64-bit Mediabunny and WebCodecs. It bypasses server throttling and downloads videos directly to your device."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can I download LinkedIn videos and livestreams?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes, NimTube fully supports LinkedIn video posts, events, and live theater broadcasts with high-speed HLS and MP4 extraction directly in the browser."
               }
             },
             {
@@ -96,10 +107,10 @@
             },
             {
               "@type": "Question",
-              "name": "Can I convert YouTube videos to MP3 with NimTube?",
+              "name": "Can I convert YouTube and LinkedIn videos to MP3 with NimTube?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Yes, NimTube allows you to download and extract audio from YouTube videos directly into high-quality MP3, AAC, or WAV format."
+                "text": "Yes, NimTube allows you to download and extract audio directly into high-quality MP3, AAC, or WAV format."
               }
             },
             {
@@ -107,7 +118,7 @@
               "name": "Is NimTube free and secure?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "NimTube is 100% free, open source, and privacy-focused. All downloads occur directly between your browser and YouTube's CDN. No video data passes through any third-party server, and its extension has 0/64 clean detections on VirusTotal."
+                "text": "NimTube is 100% free, open source, and privacy-focused. All downloads occur directly between your browser and CDN servers. No video data passes through any third-party server, and its extension has 0/64 clean detections on VirusTotal."
               }
             }
           ]
@@ -115,14 +126,14 @@
         {
           "@type": "HowTo",
           "@id": "https://nimtube.tr/#howto",
-          "name": "How to Download YouTube Videos in 4K & MP3 with NimTube",
-          "description": "Step-by-step guide to download YouTube videos and convert to MP3 directly in your browser using NimTube.",
+          "name": "How to Download YouTube & LinkedIn Videos with NimTube",
+          "description": "Step-by-step guide to download YouTube & LinkedIn videos and convert to MP3 directly in your browser using NimTube.",
           "totalTime": "PT1M",
           "step": [
             {
               "@type": "HowToStep",
               "name": "Paste Video Link",
-              "text": "Copy any YouTube video or Shorts URL and paste it into the NimTube input box.",
+              "text": "Copy any YouTube video, Shorts, or LinkedIn video/event URL and paste it into the NimTube input box.",
               "url": "https://nimtube.tr/#step1"
             },
             {
@@ -147,16 +158,16 @@
     <div id="root"></div>
     <noscript>
       <div style="max-width: 720px; margin: 40px auto; padding: 20px; color: #a1a1aa; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6;">
-        <h1 style="color: #f4f4f5; font-size: 1.5rem; margin-bottom: 0.5rem;">NimTube — Pure Client-Side YouTube Studio &amp; Downloader</h1>
+        <h1 style="color: #f4f4f5; font-size: 1.5rem; margin-bottom: 0.5rem;">NimTube — Pure Client-Side Video &amp; Audio Downloader</h1>
         <p>
-          NimTube is an open-source, client-side YouTube video downloader and audio converter. 
-          Download YouTube videos in 4K 60fps, 1440p, 1080p, and convert audio to 320kbps MP3 directly in your browser without proxy servers, queues, or speed limits.
+          NimTube is an open-source, pure client-side video downloader and audio converter. 
+          Download web videos, feed posts, events and livestreams in 4K 60fps, 1440p, 1080p, and convert audio to 320kbps MP3 directly in your browser without proxy servers, queues, or speed limits.
         </p>
         <h2 style="color: #e4e4e7; font-size: 1.1rem; margin-top: 1.5rem; margin-bottom: 0.5rem;">Core Features</h2>
         <ul>
-          <li><strong>Pure Client-Side:</strong> Streams directly between YouTube CDN and your local browser using your own residential IP.</li>
-          <li><strong>4K &amp; 1080p Lossless Muxing:</strong> In-browser 64-bit Mediabunny merges separate audio/video streams losslessly with zero quality loss (passthrough).</li>
-          <li><strong>Throttling Bypass:</strong> Adaptive parallel chunk streaming defeats YouTube bandwidth throttling.</li>
+          <li><strong>Pure Client-Side:</strong> Streams directly between platform CDNs and your local browser using your own residential IP.</li>
+          <li><strong>Universal Lossless Muxing:</strong> In-browser 64-bit Mediabunny merges separate audio/video DASH and HLS streams losslessly with zero quality loss (passthrough).</li>
+          <li><strong>Throttling Bypass &amp; HLS Engine:</strong> Adaptive parallel chunk streaming and RFC 8216 HLS engine with AES-128 decryption.</li>
           <li><strong>Direct-to-Disk:</strong> Streams incoming chunks straight to local storage via File System Access API with low memory usage.</li>
           <li><strong>Audio Extractor:</strong> Local extraction and high-quality saving to M4A, MP3, or WebM.</li>
           <li><strong>Open Source &amp; Clean:</strong> 0/64 clean score verified on VirusTotal.</li>

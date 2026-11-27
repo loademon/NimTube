@@ -1,4 +1,4 @@
-export const LATEST_EXTENSION_VERSION = '1.1.0';
+export const LATEST_EXTENSION_VERSION = '1.2.0';
 
 export interface ExtensionStatus {
   available: boolean;
@@ -244,6 +244,28 @@ export async function resolveVideoViaExtension(videoId: string): Promise<any> {
   return res.data;
 }
 
+export interface LinkedInResolveResult {
+  html?: string;
+  finalUrl?: string;
+  streamUrl?: string;
+  title?: string;
+  thumbnailUrl?: string;
+  author?: string;
+}
+
+// 1.5 Resolve LinkedIn page / video metadata via extension
+export async function resolveLinkedInViaExtension(url: string): Promise<LinkedInResolveResult> {
+  const res = await sendExtensionRequest('RESOLVE_LINKEDIN', { url }, 45000);
+  return {
+    html: res.html,
+    finalUrl: res.finalUrl || url,
+    streamUrl: res.streamUrl,
+    title: res.title,
+    thumbnailUrl: res.thumbnailUrl,
+    author: res.author,
+  };
+}
+
 export interface StreamProbeResult {
   totalBytes: number;
   isSegmented: boolean;
@@ -254,6 +276,9 @@ export interface StreamProbeResult {
 export async function probeStreamViaExtension(url: string, timeoutMs = 8000): Promise<StreamProbeResult> {
   try {
     const res = await sendExtensionRequest('PROBE_SIZE', { url }, timeoutMs);
+    if (!res || !res.success || (res.status && res.status !== 200 && res.status !== 206)) {
+      return { totalBytes: 0, isSegmented: false, headSeqNum: 0 };
+    }
     const headSeq = res.headSeqNum ? parseInt(res.headSeqNum, 10) : 0;
     const isLiveNoclen = url.includes('noclen=1') || url.includes('source=yt_live_broadcast') || url.includes('live=1');
 
@@ -323,3 +348,4 @@ export async function fetchSegmentBatchViaExtension(
   }
   return base64ToArrayBuffer(res.base64);
 }
+

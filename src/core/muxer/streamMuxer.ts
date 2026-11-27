@@ -301,3 +301,91 @@ export async function losslessMux({
   onProgress?.(100, 'Tamamlandı!');
   return { blob: finalBlob, ext: finalExt, mimeType: finalMime, wasTranscoded: false };
 }
+
+// ---------------------------------------------------------------------------
+// Audio Extraction (Lossless Demuxing into pure M4A/WebM)
+// ---------------------------------------------------------------------------
+
+export interface ExtractAudioOptions {
+  sourceBlob?: Blob;
+  source?: Source;
+  createOutputSink?: () => Promise<ByteSink | null>;
+  signal?: AbortSignal;
+  onProgress?: (percentage: number, statusText: string) => void;
+}
+
+export interface ExtractAudioResult {
+  blob: Blob;
+  ext: 'm4a' | 'webm';
+  mimeType: string;
+}
+
+/**
+ * Extracts the audio track from a video/media source losslessly (0 re-encoding, pure demux).
+ * Produces a clean standard .m4a (AAC) or .webm (Opus) audio file.
+ */
+export async function extractAudioTrack({
+  sourceBlob,
+  source,
+  createOutputSink,
+  signal,
+  onProgress,
+}: ExtractAudioOptions): Promise<ExtractAudioResult> {
+  onProgress?.(5, 'Ses akışı ayrıştırılıyor...');
+
+  const src = source ?? (sourceBlob ? new BlobSource(sourceBlob) : null);
+  if (!src) throw new Error('Ses verisi bulunamadı.');
+
+  const input = new Input({ source: src, formats: ALL_FORMATS });
+  const audioTrack = await input.getPrimaryAudioTrack();
+  if (!audioTrack) throw new Error('Bu medyada ses akışı bulunamadı.');
+  if (!audioTrack.codec) throw new Error('Ses formatı desteklenmiyor.');
+
+  const isWebM = audioTrack.codec === 'opus' || audioTrack.codec === 'vorbis';
+  const ext: 'm4a' | 'webm' = isWebM ? 'webm' : 'm4a';
+  const mimeType = isWebM ? 'audio/webm' : 'audio/mp4';
+
+  let outputSink: ByteSink | null = (await createOutputSink?.()) ?? null;
+  const { target, buffer } = createTarget(outputSink);
+
+  const format = isWebM
+    ? new WebMOutputFormat()
+    : new Mp4OutputFormat({ fastStart: buffer ? 'in-memory' : false });
+
+  const output = new Output({ format, target });
+  const outAudioSource = new EncodedAudioPacketSource(audioTrack.codec as any);
+  output.addAudioTrack(outAudioSource);
+  await output.start();
+
+  onProgress?.(20, 'Ses ayıklanıyor...');
+
+  const aDec = await audioTrack.getDecoderConfig();
+  const packetSink = new EncodedPacketSink(audioTrack);
+  const onAbort = () => {
+    try {
+      outAudioSource.close();
+    } catch {}
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    let first = true;
+    for await (const packet of packetSink.packets()) {
+      if (signal?.aborted) throw abortError();
+      await outAudioSource.add(packet, first ? { decoderConfig: aDec || undefined } : undefined);
+      first = false;
+    }
+    outAudioSource.close();
+    await output.finalize();
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+  }
+
+  if (signal?.aborted) throw abortError();
+
+  const finalBlob = await collectResult(outputSink, buffer, mimeType);
+  onProgress?.(100, 'Ses ayrıştırma tamamlandı!');
+
+  return { blob: finalBlob, ext, mimeType };
+}
+

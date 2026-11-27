@@ -14,17 +14,27 @@ function arrayBufferToBase64(buffer) {
 
 // Setup Context Menus on Install or Startup
 function setupContextMenu() {
-  if (chrome.contextMenus) {
+  if (!chrome.contextMenus) return;
+  try {
     chrome.contextMenus.removeAll(() => {
       chrome.contextMenus.create({
         id: 'nimtube-download',
         title: 'NimTube ile İndir',
-        contexts: ['link', 'video', 'page'],
-        documentUrlPatterns: ['*://*.youtube.com/*'],
+        contexts: ['page', 'video', 'link', 'image', 'frame'],
+        documentUrlPatterns: ['*://*.youtube.com/*', '*://*.linkedin.com/*'],
+      }, () => {
+        if (chrome.runtime.lastError) {
+          console.warn('[NimTube Bridge] contextMenu create:', chrome.runtime.lastError.message);
+        }
       });
     });
+  } catch (err) {
+    console.warn('[NimTube Bridge] setupContextMenu error:', err);
   }
 }
+
+// Call on startup, onInstalled, AND top-level immediate execution
+setupContextMenu();
 
 function injectContentScriptIntoOpenTabs() {
   if (!chrome.tabs || !chrome.scripting) return;
@@ -34,7 +44,9 @@ function injectContentScriptIntoOpenTabs() {
       if (
         tab.url.includes('localhost') ||
         tab.url.includes('127.0.0.1') ||
-        tab.url.includes('nimtube.tr')
+        tab.url.includes('nimtube.tr') ||
+        tab.url.includes('linkedin.com') ||
+        tab.url.includes('youtube.com')
       ) {
         chrome.scripting.executeScript({
           target: { tabId: tab.id },
@@ -56,34 +68,297 @@ chrome.runtime.onStartup.addListener(() => {
 
 const DEFAULT_APP_URL = 'https://nimtube.tr';
 
-// Handle Context Menu Clicks
-if (chrome.contextMenus) {
-  chrome.contextMenus.onClicked.addListener((info, tab) => {
-    if (info.menuItemId === 'nimtube-download') {
-      const rawUrl = info.linkUrl || info.srcUrl || info.pageUrl || tab?.url || '';
-      const match = rawUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))([\w-]{11})/);
-      
-      chrome.storage?.local?.get(['nimtubeAppUrl'], (res) => {
-        const baseUrl = (res && res.nimtubeAppUrl) ? res.nimtubeAppUrl : DEFAULT_APP_URL;
-        const cleanBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-        let openUrl = cleanBase;
-        if (match) {
-          openUrl += `?v=${match[1]}`;
-        } else if (rawUrl.startsWith('http')) {
-          openUrl += `?url=${encodeURIComponent(rawUrl)}`;
-        }
-        chrome.tabs.create({ url: openUrl });
+const YT_ID_RE = /(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|live\/|watch\?v=|watch\?.+&v=|shorts\/))([\w-]{11})/;
+const LI_CONTENT_LINK_RE = /linkedin\.com\/(?:posts|feed\/update|events)\/|lnkd\.in\//i;
+
+function getAppBase() {
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.get(['nimtubeAppUrl'], (res) => {
+        const baseUrl = res?.nimtubeAppUrl || DEFAULT_APP_URL;
+        resolve(baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`);
       });
+    } catch {
+      resolve(`${DEFAULT_APP_URL}/`);
     }
   });
+}
+
+/** Opens NimTube for a target URL, forwarding hints captured from the page. */
+async function openNimTube({ targetUrl, streamUrl, title, thumb, author } = {}) {
+  const base = await getAppBase();
+  const primary = targetUrl || streamUrl || '';
+  const params = new URLSearchParams();
+  const yt = primary.match(YT_ID_RE);
+  if (yt) params.set('v', yt[1]);
+  else params.set('url', primary);
+  if (streamUrl && streamUrl !== primary) params.set('streamUrl', streamUrl);
+  if (title) params.set('title', String(title).slice(0, 200));
+  if (thumb) params.set('thumb', thumb);
+  if (author) params.set('author', author);
+  const openUrl = `${base}?${params.toString()}`;
+  await chrome.tabs.create({ url: openUrl });
+  return openUrl;
+}
+
+/**
+ * Asks the LinkedIn content script for video context. The content script owns all DOM
+ * logic (overlay button, context menu, popup and event resolution share one implementation).
+ * mode: 'contextmenu' (last right-clicked element) | 'visible' (most visible video) | 'event'
+ */
+async function collectLinkedInContext(tabId, mode) {
+  const ask = () => chrome.tabs.sendMessage(tabId, { type: 'NIMTUBE_LI_COLLECT', mode });
+  try {
+    return await ask();
+  } catch {
+    // Content script missing (tab opened before install/update) -> inject and retry once
+    try {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+      return await ask();
+    } catch (err) {
+      console.warn('[NimTube Bridge] LinkedIn context unavailable:', err);
+      return null;
+    }
+  }
+}
+
+// Handle Context Menu Clicks
+if (chrome.contextMenus) {
+  chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+    if (info.menuItemId !== 'nimtube-download') return;
+
+    const pageUrl = info.pageUrl || tab?.url || '';
+    const linkUrl = info.linkUrl || '';
+
+    // A link to a specific YouTube video / LinkedIn post wins over the page itself
+    if (linkUrl && (YT_ID_RE.test(linkUrl) || LI_CONTENT_LINK_RE.test(linkUrl))) {
+      await openNimTube({ targetUrl: linkUrl });
+      return;
+    }
+
+    if (/linkedin\.com/i.test(pageUrl) && tab?.id !== undefined) {
+      const ctx = await collectLinkedInContext(tab.id, 'contextmenu');
+      if (ctx && (ctx.targetUrl || ctx.streamUrl)) {
+        await openNimTube(ctx);
+        return;
+      }
+    }
+
+    await openNimTube({ targetUrl: pageUrl });
+  });
+}
+
+// --- Media sniffer: remembers LinkedIn / Twitter playlists & MP4s requested per tab ---
+const sniffedByTab = new Map(); // tabId -> [{ url, kind, ts }]
+
+function classifyMediaUrl(u) {
+  if (/\.(?:ts|m4s|aac|m4a|vtt|webvtt)(?:\?|$)/i.test(u)) return null; // HLS segments
+  if (u.includes('video.twimg.com')) {
+    return u.includes('.m3u8') ? 'hls' : 'mp4';
+  }
+  if (/\/playlist\/vid\/(?:dynamic|pl)\//i.test(u) || /\.m3u8(?:\?|$)/i.test(u)) return 'hls';
+  if (/\/mp4-\d+p/i.test(u)) return 'mp4';
+  return null;
+}
+
+if (chrome.webRequest?.onBeforeRequest) {
+  try {
+    chrome.webRequest.onBeforeRequest.addListener(
+      (details) => {
+        if (details.tabId < 0) return;
+        const kind = classifyMediaUrl(details.url);
+        if (!kind) return;
+        const list = (sniffedByTab.get(details.tabId) || []).filter((s) => s.url !== details.url);
+        list.unshift({ url: details.url, kind, ts: Date.now() });
+        sniffedByTab.set(details.tabId, list.slice(0, 30));
+      },
+      { urls: ['*://*.licdn.com/*', '*://*.twimg.com/*'] }
+    );
+    chrome.tabs.onRemoved.addListener((tabId) => sniffedByTab.delete(tabId));
+  } catch (wrErr) {
+    console.warn('[NimTube Bridge] WebRequest listener init:', wrErr);
+  }
+}
+
+// --- LinkedIn resolution helpers ---
+
+/** Event id from any event URL; LinkedIn ids are 19-digit snowflakes, slugs may end in digits. */
+function linkedInEventId(url) {
+  const seg = String(url || '').match(/\/events\/([^/?#]+)/i)?.[1];
+  const digits = seg?.match(/(\d+)$/)?.[1];
+  if (!digits) return null;
+  return digits.length > 19 ? digits.slice(-19) : digits;
+}
+
+function extractHlsUrls(text) {
+  const clean = String(text || '')
+    .replace(/\\u0026/g, '&')
+    .replace(/\\\//g, '/')
+    .replace(/&amp;/g, '&');
+  const out = [];
+  const re = /https:\/\/dms\.licdn\.com\/playlist\/vid\/[^\s"'<>\\]+/gi;
+  let m;
+  while ((m = re.exec(clean)) !== null) {
+    const u = m[0].replace(/[;,)]+$/, '');
+    if (classifyLicdnUrl(u) === 'hls') out.push(u);
+  }
+  return out;
+}
+
+/**
+ * Validates candidate playlist URLs and returns the best one:
+ * a master playlist if any, otherwise the first media playlist with segments.
+ */
+async function pickBestHlsPlaylist(candidates) {
+  const seen = new Set();
+  let mediaFallback = null;
+  for (const u of candidates) {
+    if (!u || seen.has(u)) continue;
+    seen.add(u);
+    if (seen.size > 10) break;
+    try {
+      const res = await fetch(u);
+      const len = parseInt(res.headers.get('content-length') || '0', 10);
+      if (!res.ok || len > 2 * 1024 * 1024) {
+        res.body?.cancel?.();
+        continue;
+      }
+      const text = await res.text();
+      if (!text.trimStart().startsWith('#EXTM3U')) continue;
+      if (text.includes('#EXT-X-STREAM-INF')) return u;
+      if (!mediaFallback && text.includes('#EXTINF')) mediaFallback = u;
+    } catch {
+      /* expired / unreachable candidate */
+    }
+  }
+  return mediaFallback;
+}
+
+function parseHtmlMeta(html) {
+  const pick = (re) => html.match(re)?.[1]?.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() || '';
+  const title =
+    pick(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i) ||
+    pick(/<title[^>]*>([^<]+)<\/title>/i).replace(/\s*\|\s*LinkedIn.*$/i, '');
+  return {
+    title: /log ?in|sign ?up|giriş yap|üye ol/i.test(title) ? '' : title,
+    thumbnailUrl: pick(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i),
+    author: pick(/<meta[^>]*name=["']author["'][^>]*content=["']([^"']+)["']/i),
+  };
+}
+
+async function resolveLinkedInEvent(url, eventId) {
+  const meta = { title: '', thumbnailUrl: '', author: '' };
+  const fromTab = [];
+  const fromApi = [];
+
+  // A. An open tab on this event: the player's own requests are the freshest source
+  try {
+    const tabs = await chrome.tabs.query({ url: '*://*.linkedin.com/events/*' });
+    const tab = tabs.find((t) => linkedInEventId(t.url) === eventId);
+    if (tab?.id !== undefined) {
+      const ctx = await collectLinkedInContext(tab.id, 'event');
+      if (ctx) {
+        meta.title = ctx.title || '';
+        meta.thumbnailUrl = ctx.thumb || '';
+        meta.author = ctx.author || '';
+        fromTab.push(...(ctx.playlists || []));
+      }
+      fromTab.push(...(sniffedByTab.get(tab.id) || []).filter((s) => s.kind === 'hls').map((s) => s.url));
+    }
+  } catch (err) {
+    console.warn('[NimTube Bridge] Event tab inspection failed:', err);
+  }
+
+  // B. Voyager GraphQL with the user's session
+  try {
+    const cookie = await chrome.cookies.get({ url: 'https://www.linkedin.com', name: 'JSESSIONID' });
+    const csrfToken = cookie?.value ? cookie.value.replace(/"/g, '') : '';
+    const gqlUrls = [
+      `https://www.linkedin.com/voyager/api/graphql?includeWebMetadata=true&variables=(professionalEventUrn:urn%3Ali%3Afsd_professionalEvent%3A${eventId})&queryId=voyagerEventsDashEventsCardGroupResource.e07fb9e9b77d1f5056d8ff779509019a`,
+      `https://www.linkedin.com/voyager/api/graphql?variables=(eventIdentifier:${eventId},includeComments:true,includeCommentsFirstReply:true)&queryId=voyagerEventsDashProfessionalEvents.210672c5faddd345ead9663d93cd2241`,
+    ];
+    for (const gqlUrl of gqlUrls) {
+      try {
+        const res = await fetch(gqlUrl, {
+          headers: { 'csrf-token': csrfToken, Accept: 'application/vnd.linkedin.normalized+json+2.1' },
+          credentials: 'include',
+        });
+        if (res.ok) fromApi.push(...extractHlsUrls(await res.text()));
+      } catch {
+        /* query id rotated or offline */
+      }
+    }
+  } catch (err) {
+    console.warn('[NimTube Bridge] GraphQL lookup failed:', err);
+  }
+
+  // C. Event page HTML: metadata (+ any embedded playlist)
+  if (!meta.title || !meta.thumbnailUrl || (fromTab.length === 0 && fromApi.length === 0)) {
+    try {
+      const res = await fetch(url, { credentials: 'include', headers: { Accept: 'text/html' } });
+      if (res.ok) {
+        const html = await res.text();
+        const pageMeta = parseHtmlMeta(html);
+        meta.title = meta.title || pageMeta.title;
+        meta.thumbnailUrl = meta.thumbnailUrl || pageMeta.thumbnailUrl;
+        meta.author = meta.author || pageMeta.author;
+        fromApi.push(...extractHlsUrls(html));
+      }
+    } catch {
+      /* metadata is optional */
+    }
+  }
+
+  const streamUrl = await pickBestHlsPlaylist([...fromApi, ...fromTab]);
+  return { streamUrl, ...meta };
+}
+
+async function resolveLinkedInPage(url) {
+  const headers = {
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
+  };
+  const hasVideo = (html) =>
+    html.includes('dms.licdn.com') || html.includes('VideoObject') || html.includes('data-sources');
+
+  // Guest fetch first (public posts expose clean JSON-LD), then the logged-in session.
+  let res = await fetch(url, { headers, credentials: 'omit' });
+  let html = await res.text();
+  if (!hasVideo(html)) {
+    try {
+      const authRes = await fetch(url, { headers, credentials: 'include' });
+      if (authRes.ok) {
+        const authHtml = await authRes.text();
+        if (hasVideo(authHtml) || /login|authwall/i.test(res.url)) {
+          res = authRes;
+          html = authHtml;
+        }
+      }
+    } catch {
+      /* keep guest result */
+    }
+  }
+  return { html, finalUrl: res.url, ...parseHtmlMeta(html) };
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
       if (message.type === 'PING') {
-        const ver = chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '1.1.0';
+        const ver = chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '1.2.0';
         sendResponse({ success: true, version: ver });
+        return;
+      }
+
+      if (message.type === 'OPEN_NIMTUBE') {
+        const openedUrl = await openNimTube(message.payload || {});
+        sendResponse({ success: true, openedUrl });
+        return;
+      }
+
+      if (message.type === 'GET_SNIFFED_STREAM') {
+        const list = sniffedByTab.get(sender?.tab?.id) || [];
+        sendResponse({ success: true, streamUrl: list[0]?.url || null });
         return;
       }
 
@@ -182,6 +457,38 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
+      // 1.5 LinkedIn resolution (events: tab + GraphQL + page; posts: guest then session HTML)
+      if (message.type === 'RESOLVE_LINKEDIN') {
+        const { url } = message.payload || {};
+        if (!url) {
+          sendResponse({ success: false, error: 'Eksik LinkedIn URL.' });
+          return;
+        }
+
+        try {
+          const eventId = linkedInEventId(url);
+          if (eventId) {
+            const result = await resolveLinkedInEvent(url, eventId);
+            if (!result.streamUrl) {
+              sendResponse({
+                success: false,
+                error: 'Etkinlik video kaydı bulunamadı. Yayın henüz başlamamış veya kayıt yayınlanmamış olabilir.',
+                title: result.title,
+              });
+              return;
+            }
+            sendResponse({ success: true, finalUrl: url, ...result });
+            return;
+          }
+
+          const page = await resolveLinkedInPage(url);
+          sendResponse({ success: true, ...page });
+        } catch (err) {
+          sendResponse({ success: false, error: err?.message || 'LinkedIn sayfası alınırken ağ hatası oluştu.' });
+        }
+        return;
+      }
+
       // 2. Size Probe using Range 0-0
       if (message.type === 'PROBE_SIZE') {
         const { url } = message.payload;
@@ -191,6 +498,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               'Range': 'bytes=0-0',
             },
           });
+
+          if (!probeRes.ok && probeRes.status !== 206) {
+            sendResponse({
+              success: false,
+              status: probeRes.status,
+              error: `HTTP ${probeRes.status}`,
+            });
+            return;
+          }
 
           const contentRange = probeRes.headers.get('content-range');
           const contentLength = probeRes.headers.get('content-length');

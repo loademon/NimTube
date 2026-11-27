@@ -13,16 +13,17 @@ export const translations = {
       darkTheme: 'Koyu Tema',
     },
     hero: {
-      title: 'NimTube — YouTube Video ve Ses İndirici',
-      subtitle: 'YouTube videolarını ve müziklerini doğrudan tarayıcınızda, en yüksek kalitede indirin.',
-      placeholder: 'YouTube video veya Shorts bağlantısını yapıştırın...',
+      title: 'NimTube — İstemci Taraflı Video ve Ses İndirici',
+      subtitle: 'Videoları doğrudan tarayıcınızda, sunucu sınırı olmadan en yüksek kalitede indirin.',
+      placeholder: 'Video veya yayın bağlantısını yapıştırın...',
       paste: 'Yapıştır',
       clear: 'Temizle',
       analyze: 'İndir',
       analyzing: 'Hazırlanıyor...',
-      invalidUrl: 'Lütfen geçerli bir YouTube video veya Shorts bağlantısı girin.',
-      emptyUrl: 'Lütfen bir YouTube bağlantısı yapıştırın.',
+      invalidUrl: 'Lütfen geçerli bir video bağlantısı girin.',
+      emptyUrl: 'Lütfen bir video bağlantısı yapıştırın.',
       clipboardError: 'Pano içeriği okunamadı. Lütfen bağlantıyı elle yapıştırın.',
+      supportedPlatforms: 'Desteklenen platformlar:',
     },
     card: {
       views: 'görüntülenme',
@@ -174,7 +175,7 @@ export const translations = {
     },
     extensionPage: {
       title: 'NimTube Bridge',
-      subtitle: 'Tarayıcınız ile YouTube arasında doğrudan bağlantı kurarak indirme kısıtlamalarını kaldıran yerel eklenti.',
+      subtitle: 'Tarayıcınız ile YouTube ve LinkedIn arasında doğrudan bağlantı kurarak indirme kısıtlamalarını kaldıran yerel eklenti.',
       downloadBtn: 'İndir (.zip)',
       statusConnected: 'Bağlı',
       statusNotConnected: 'Yüklü Değil',
@@ -199,7 +200,7 @@ export const translations = {
       howItems: [
         {
           title: 'Güvenlik ve İzinler',
-          desc: 'Eklenti yalnızca *.youtube.com ve *.googlevideo.com alan adlarıyla iletişim kurar. Geçmişinize, sekmelerinize veya kişisel verilerinize kesinlikle erişmez.',
+          desc: 'Eklenti yalnızca *.youtube.com, *.googlevideo.com, *.linkedin.com ve *.licdn.com alan adlarıyla iletişim kurar. Geçmişinize, sekmelerinize veya kişisel verilerinize kesinlikle erişmez.',
         },
         {
           title: 'Declarative Net Request Başlık Yönetimi',
@@ -217,6 +218,21 @@ export const translations = {
       subtitle: 'NimTube\'un gelişim süreci, mimari yenilikleri ve performans iyileştirmeleri.',
       back: 'Geri Dön',
       releases: [
+        {
+          version: 'v1.2.0',
+          date: '9 Ekim 2026',
+          title: 'LinkedIn, Twitter (X) & Evrensel HLS / MP3 Desteği',
+          summary: 'YouTube haricinde LinkedIn ve Twitter (X) desteği, RFC 8216 standartlarında uçtan uca HLS motoru, saf Mediabunny MP3 kodlayıcı ve çoklu bağlantı performans optimizasyonları.',
+          changes: [
+            'Twitter (X) Entegrasyonu: 4K, 1080p ve 720p Twitter/X videolarını ve GIF\'leri doğrudan tarayıcı üzerinden sıfır sunucu ile yüksek hızda indirme.',
+            'LinkedIn Video & Canlı Yayın Desteği: Akış, gönderi, etkinlik (theater) ve video içeriklerini otomatik algılama ve indirme.',
+            'Evrensel HLS Motoru (RFC 8216): Ayrık ses parçaları (#EXT-X-MEDIA:TYPE=AUDIO), Web Crypto Subtle ile istemci tarafında donanım hızlandırmalı AES-128 şifre çözme ve Byte-Range segmentasyon desteği.',
+            'Kayıpsız Remux & Medya Oynatıcı Uyumluluğu: HLS canlı yayın kayıtlarındaki sarma (seeking) ve zaman damgası uyumsuzlukları giderildi; MP4 dosyaları Mediabunny ile kayıpsız mühürlenir.',
+            'Resmi @mediabunny/mp3-encoder Entegrasyonu: Saf WebAssembly LAME motoru ile ses parçalarını gerçek MP3 formatına doğrudan istemcide dönüştürme.',
+            'Çoklu Bağlantı Hızlandırması: Paralel HTTP range havuzu ile hat kapasitesini tam dolduran maksimum indirme performansı.',
+            'Akıllı Sağ Tık & Eklenti Köprüsü: LinkedIn ve Twitter üzerinde video sağ tık ve video üstü indirme butonları ile tek tıkla doğrudan NimTube\'a aktarım.',
+          ],
+        },
         {
           version: 'v1.1.0',
           date: '6 Ekim 2026',
@@ -280,7 +296,7 @@ export const translations = {
       ],
     },
     footer: {
-      text: 'NimTube v1.1.0 for nimnim | powered by',
+      text: 'NimTube v1.2.0 for nimnim | powered by',
     },
   },
   en: {
@@ -295,16 +311,17 @@ export const translations = {
       darkTheme: 'Dark Theme',
     },
     hero: {
-      title: 'NimTube — YouTube Video & Audio Downloader',
-      subtitle: 'Download YouTube videos and music directly in your browser at the highest quality.',
-      placeholder: 'Paste YouTube video or Shorts link here...',
+      title: 'NimTube — Pure Client-Side Video & Audio Downloader',
+      subtitle: 'Download web videos directly in your browser with zero server limits at full quality.',
+      placeholder: 'Paste video or stream link here...',
       paste: 'Paste',
       clear: 'Clear',
       analyze: 'Download',
       analyzing: 'Loading...',
-      invalidUrl: 'Please enter a valid YouTube video or Shorts link.',
-      emptyUrl: 'Please paste a YouTube link.',
+      invalidUrl: 'Please enter a valid video link.',
+      emptyUrl: 'Please paste a video link.',
       clipboardError: 'Could not read clipboard. Please paste the link manually.',
+      supportedPlatforms: 'Supported platforms:',
     },
     card: {
       views: 'views',
@@ -456,7 +473,7 @@ export const translations = {
     },
     extensionPage: {
       title: 'NimTube Bridge',
-      subtitle: 'A local browser bridge that connects directly to YouTube to remove downloading restrictions.',
+      subtitle: 'A local browser bridge that connects directly to YouTube and LinkedIn to remove downloading restrictions.',
       downloadBtn: 'Download (.zip)',
       statusConnected: 'Connected',
       statusNotConnected: 'Not Installed',
@@ -464,15 +481,15 @@ export const translations = {
       whatItems: [
         {
           title: 'Removes CORS Limitations',
-          desc: 'Browser security policies prevent web pages from fetching media directly from YouTube CDNs. The extension lifts this restriction for the NimTube app.',
+          desc: 'Browser security policies prevent web pages from fetching media directly from YouTube & LinkedIn CDNs. The extension lifts this restriction for the NimTube app.',
         },
         {
           title: 'Direct From Your Internet & Native Speed',
-          desc: 'All downloads run directly between your browser and YouTube CDN. Direct Native Fetch unlocks throughput up to 100+ MB/s with zero proxy bottlenecks.',
+          desc: 'All downloads run directly between your browser and YouTube/LinkedIn CDNs. Direct Native Fetch unlocks throughput up to 100+ MB/s with zero proxy bottlenecks.',
         },
         {
-          title: 'YouTube Player Isolation',
-          desc: 'The extension never interferes with your normal YouTube viewing, keeping session cookies and YouTube\'s native video player fully isolated.',
+          title: 'YouTube & Platform Player Isolation',
+          desc: 'The extension never interferes with your normal viewing experience, keeping session cookies and native video players fully isolated.',
         },
       ],
       whyTitle: 'Why Is It Needed?',
@@ -481,7 +498,7 @@ export const translations = {
       howItems: [
         {
           title: 'Security & Permissions',
-          desc: 'The extension only communicates with *.youtube.com and *.googlevideo.com. It never accesses your browsing history or personal data.',
+          desc: 'The extension strictly scopes communications to *.youtube.com, *.googlevideo.com, *.linkedin.com, and *.licdn.com. It never accesses your browsing history or personal data.',
         },
         {
           title: 'Declarative Net Request Header Routing',
@@ -499,6 +516,21 @@ export const translations = {
       subtitle: 'NimTube development history, architectural milestones, and performance updates.',
       back: 'Back',
       releases: [
+        {
+          version: 'v1.2.0',
+          date: 'October 9, 2026',
+          title: 'LinkedIn, Twitter (X) & Universal HLS / MP3 Support',
+          summary: 'Multi-platform expansion adding LinkedIn and Twitter (X) video downloads, full RFC 8216 HLS engine, pure Mediabunny MP3 encoder, and multi-connection performance optimizations.',
+          changes: [
+            'Twitter (X) Video Downloads: Direct client-side downloads for Twitter/X videos up to 4K and 1080p, plus GIF animations with zero intermediate proxy servers.',
+            'LinkedIn Videos & Live Events: Automated stream discovery for in-feed video posts, embedded videos, and live broadcasts (theater mode).',
+            'Universal RFC 8216 HLS Downloader: Companion audio renditions (#EXT-X-MEDIA:TYPE=AUDIO), hardware-accelerated AES-128 decryption via Web Crypto API, and byte-range segment parsing.',
+            'Lossless Remux & Scrubbing Fix: Resolved timestamp desync and media player scrubbing issues in HLS downloads; MP4 containers remux losslessly via Mediabunny.',
+            'Official @mediabunny/mp3-encoder: Native client-side MP3 conversion powered by Mediabunny\'s WebAssembly LAME engine.',
+            'Multi-Connection Turbo Pipeline: High-concurrency parallel HTTP chunk fetching to maximize bandwidth saturation.',
+            'Context Menu & In-Feed Download Buttons: Seamless one-click transfer into NimTube from YouTube, LinkedIn, and Twitter (X).',
+          ],
+        },
         {
           version: 'v1.1.0',
           date: 'October 6, 2026',
@@ -562,7 +594,7 @@ export const translations = {
       ],
     },
     footer: {
-      text: 'NimTube v1.1.0 for nimnim | powered by',
+      text: 'NimTube v1.2.0 for nimnim | powered by',
     },
   },
 };

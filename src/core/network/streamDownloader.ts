@@ -200,6 +200,11 @@ async function probeStreamInfo(
       signal,
     });
 
+    if (!probeRes.ok && probeRes.status !== 206) {
+      console.warn(`[StreamDownloader] Probe HTTP ${probeRes.status} döndürdü.`);
+      return { totalBytes: 0, isSegmented: isLive, headSeqNum: 0 };
+    }
+
     const headSeqHeader = probeRes.headers.get('x-head-seqnum') || probeRes.headers.get('x-sequence-num');
     const headSeq = headSeqHeader ? parseInt(headSeqHeader, 10) : 0;
     const contentRange = probeRes.headers.get('content-range') || '';
@@ -559,15 +564,31 @@ export async function downloadStreamWithProgress({
       return u.toString();
     };
 
-    let canDirectFetch = false;
+    let canDirectParamFetch = false;
+    let canDirectHeaderFetch = false;
+
     try {
       const probeRes = await fetch(rangeUrl(0, 1023), { signal: AbortSignal.timeout(3000) });
       if (probeRes.ok || probeRes.status === 206) {
         await probeRes.arrayBuffer();
-        canDirectFetch = true;
-        console.log('%c[StreamDownloader]%c Doğrudan akış indirmesi (Direct Linear Fetch) devrede!', 'color: #10b981; font-weight: bold;', 'color: inherit;');
+        canDirectParamFetch = true;
+        console.log('%c[StreamDownloader]%c Doğrudan akış indirmesi (Direct Param Fetch) devrede!', 'color: #10b981; font-weight: bold;', 'color: inherit;');
       }
     } catch {}
+
+    if (!canDirectParamFetch) {
+      try {
+        const probeRes = await fetch(url, {
+          headers: { 'Range': 'bytes=0-1023' },
+          signal: AbortSignal.timeout(3000),
+        });
+        if (probeRes.status === 206) {
+          await probeRes.arrayBuffer();
+          canDirectHeaderFetch = true;
+          console.log('%c[StreamDownloader]%c Doğrudan HTTP Range indirmesi (Direct Range Fetch) devrede!', 'color: #10b981; font-weight: bold;', 'color: inherit;');
+        }
+      } catch {}
+    }
 
     /** Reads a response body into a buffer of exactly `length` bytes, reporting bytes as they arrive. */
     const readBody = async (res: Response, length: number, onBytes: (n: number) => void): Promise<Uint8Array> => {
@@ -599,12 +620,29 @@ export async function downloadStreamWithProgress({
       const range = `bytes=${start}-${end}`;
       const length = end - start + 1;
 
-      // Path A: Direct Native Fetch (Zero IPC, Zero Base64)
-      if (canDirectFetch) {
+      // Path A1: Direct Native Fetch via Param (Zero IPC, Zero Base64)
+      if (canDirectParamFetch) {
         let partial = 0;
         try {
           const res = await fetch(rangeUrl(start, end), { signal });
           if (res.ok || res.status === 206) {
+            return await readBody(res, length, (n) => {
+              partial += n;
+              onBytes(n);
+            });
+          }
+        } catch (err: any) {
+          if (err?.name === 'AbortError' || signal?.aborted) throw err;
+          if (partial) onBytes(-partial);
+        }
+      }
+
+      // Path A2: Direct Native Fetch via Range Header (Zero IPC, Zero Base64)
+      if (canDirectHeaderFetch) {
+        let partial = 0;
+        try {
+          const res = await fetch(url, { headers: { 'Range': range }, signal });
+          if (res.status === 206) {
             return await readBody(res, length, (n) => {
               partial += n;
               onBytes(n);

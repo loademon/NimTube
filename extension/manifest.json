@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NimTube Bridge",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "NimTube web uygulaması için doğrudan kullanıcı IP'si üzerinden CORS engelsiz medya köprüsü.",
   "permissions": [
     "declarativeNetRequest",
@@ -9,11 +9,25 @@
     "contextMenus",
     "storage",
     "scripting",
-    "tabs"
+    "tabs",
+    "cookies",
+    "webRequest"
   ],
   "host_permissions": [
     "*://*.youtube.com/*",
+    "*://youtube.com/*",
+    "*://youtu.be/*",
     "*://*.googlevideo.com/*",
+    "*://*.linkedin.com/*",
+    "*://linkedin.com/*",
+    "*://*.licdn.com/*",
+    "*://*.lnkd.in/*",
+    "*://lnkd.in/*",
+    "*://*.twitter.com/*",
+    "*://twitter.com/*",
+    "*://*.x.com/*",
+    "*://x.com/*",
+    "*://*.twimg.com/*",
     "http://localhost/*",
     "http://127.0.0.1/*",
     "https://nimtube.tr/*",
@@ -42,7 +56,17 @@
         "http://127.0.0.1/*",
         "https://nimtube.tr/*",
         "https://*.nimtube.tr/*",
-        "*://*.youtube.com/*"
+        "*://*.youtube.com/*",
+        "*://youtube.com/*",
+        "*://youtu.be/*",
+        "*://*.linkedin.com/*",
+        "*://linkedin.com/*",
+        "*://*.lnkd.in/*",
+        "*://lnkd.in/*",
+        "*://*.twitter.com/*",
+        "*://twitter.com/*",
+        "*://*.x.com/*",
+        "*://x.com/*"
       ],
       "js": ["content.js"],
       "run_at": "document_start"

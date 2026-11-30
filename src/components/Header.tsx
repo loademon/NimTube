@@ -9,9 +9,9 @@ interface HeaderProps {
   onUpdateSettings: (newSettings: Partial<AppSettings>) => void;
   onOpenSettings: () => void;
   onToggleHistory: () => void;
-  onNavigate: (view: 'home' | 'how-it-works' | 'extension' | 'releases') => void;
+  onNavigate: (view: 'home' | 'how-it-works' | 'extension' | 'releases' | 'glb-viewer') => void;
   onSwitchLanguage: (l: Language) => void;
-  activeView: 'home' | 'how-it-works' | 'extension' | 'releases';
+  activeView: 'home' | 'how-it-works' | 'extension' | 'releases' | 'glb-viewer';
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -30,20 +30,20 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="w-full border-b border-zinc-800/60 light:border-zinc-200 transition-colors">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
         {/* Brand */}
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-3 sm:gap-6 min-w-0">
           <a
             href="/"
             onClick={(e) => {
               e.preventDefault();
               onNavigate('home');
             }}
-            className="text-base font-semibold tracking-tight text-zinc-100 light:text-zinc-900 hover:opacity-85 transition-opacity"
+            className="shrink-0 text-base font-semibold tracking-tight text-zinc-100 light:text-zinc-900 hover:opacity-85 transition-opacity"
           >
             NimTube
           </a>
 
           {/* Navigation Links */}
-          <nav className="flex items-center gap-1">
+          <nav className="flex items-center gap-1 min-w-0 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <a
               href="/?view=how-it-works"
               onClick={(e) => {
@@ -88,11 +88,27 @@ export const Header: React.FC<HeaderProps> = ({
             >
               {t.releases}
             </a>
+
+            <a
+              href="/?view=glb-viewer"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(activeView === 'glb-viewer' ? 'home' : 'glb-viewer');
+              }}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                activeView === 'glb-viewer'
+                  ? 'bg-zinc-800 light:bg-zinc-200 text-zinc-100 light:text-zinc-900'
+                  : 'text-zinc-400 hover:text-zinc-200 light:hover:text-zinc-800'
+              }`}
+            >
+              <span className="sm:hidden">3D</span>
+              <span className="hidden sm:inline">{t.glbViewer}</span>
+            </a>
           </nav>
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* History Button */}
           <button
             onClick={onToggleHistory}

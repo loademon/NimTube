@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { AlertCircle, ArrowRight } from 'lucide-react';
 import { Header } from './components/Header';
 import { UrlInput } from './components/UrlInput';
@@ -12,6 +12,9 @@ import { HowItWorks } from './components/HowItWorks';
 import { ExtensionPage } from './components/ExtensionPage';
 import { ReleaseNotes } from './components/ReleaseNotes';
 import { ExtensionModal } from './components/ExtensionModal';
+
+// three.js + <model-viewer> are heavy, so the 3D viewer loads only when it is opened.
+const GlbViewerPage = React.lazy(() => import('./components/GlbViewerPage'));
 import { engine } from './core/engine';
 import { Language, translations } from './core/i18n';
 import { getHistory, addToHistory, HistoryItem } from './core/storage/history';
@@ -49,7 +52,7 @@ export const App: React.FC = () => {
     return (saved === 'en' || saved === 'tr') ? saved : 'tr';
   });
 
-  const [activeView, setActiveView] = useState<'home' | 'how-it-works' | 'extension' | 'releases'>('home');
+  const [activeView, setActiveView] = useState<'home' | 'how-it-works' | 'extension' | 'releases' | 'glb-viewer'>('home');
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isExtensionModalOpen, setIsExtensionModalOpen] = useState(false);
   const [historyList, setHistoryList] = useState<HistoryItem[]>(getHistory);
@@ -185,6 +188,10 @@ export const App: React.FC = () => {
       document.title = lang === 'tr' 
         ? 'Sürüm Notları — NimTube' 
         : 'Release Notes — NimTube';
+    } else if (activeView === 'glb-viewer') {
+      document.title = lang === 'tr'
+        ? 'GLB Görüntüleyici — NimTube'
+        : 'GLB Viewer — NimTube';
     } else if (videoInfo?.title) {
       document.title = `${videoInfo.title} — NimTube`;
     } else {
@@ -198,7 +205,12 @@ export const App: React.FC = () => {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const viewParam = params.get('view');
-    if (viewParam === 'how-it-works' || viewParam === 'extension' || viewParam === 'releases') {
+    if (
+      viewParam === 'how-it-works' ||
+      viewParam === 'extension' ||
+      viewParam === 'releases' ||
+      viewParam === 'glb-viewer'
+    ) {
       setActiveView(viewParam);
     }
 
@@ -361,6 +373,8 @@ export const App: React.FC = () => {
         className={`flex-1 w-full mx-auto px-4 py-6 flex flex-col justify-start transition-all duration-300 ease-out ${
           activeView === 'extension'
             ? 'max-w-3xl'
+            : activeView === 'glb-viewer'
+            ? 'max-w-6xl'
             : videoInfo
             ? 'max-w-6xl'
             : 'max-w-2xl'
@@ -390,6 +404,22 @@ export const App: React.FC = () => {
               window.history.replaceState({}, '', '/');
             }}
           />
+        ) : activeView === 'glb-viewer' ? (
+          <Suspense
+            fallback={
+              <div className="py-16 text-center text-xs text-zinc-500">
+                {lang === 'tr' ? '3D görüntüleyici yükleniyor...' : 'Loading the 3D viewer...'}
+              </div>
+            }
+          >
+            <GlbViewerPage
+              lang={lang}
+              onBack={() => {
+                setActiveView('home');
+                window.history.replaceState({}, '', '/');
+              }}
+            />
+          </Suspense>
         ) : (
           <>
             {/* Warning banner when extension is not installed or requires update */}

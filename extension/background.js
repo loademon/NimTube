@@ -66,27 +66,15 @@ chrome.runtime.onStartup.addListener(() => {
   setupContextMenu();
 });
 
-const DEFAULT_APP_URL = 'https://nimtube.tr';
+// "Send to NimTube" always opens the main site, never whichever NimTube host
+// (a subdomain, localhost) was visited last.
+const NIMTUBE_APP_URL = 'https://nimtube.tr/';
 
 const YT_ID_RE = /(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|live\/|watch\?v=|watch\?.+&v=|shorts\/))([\w-]{11})/;
 const LI_CONTENT_LINK_RE = /linkedin\.com\/(?:posts|feed\/update|events)\/|lnkd\.in\//i;
 
-function getAppBase() {
-  return new Promise((resolve) => {
-    try {
-      chrome.storage.local.get(['nimtubeAppUrl'], (res) => {
-        const baseUrl = res?.nimtubeAppUrl || DEFAULT_APP_URL;
-        resolve(baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`);
-      });
-    } catch {
-      resolve(`${DEFAULT_APP_URL}/`);
-    }
-  });
-}
-
 /** Opens NimTube for a target URL, forwarding hints captured from the page. */
 async function openNimTube({ targetUrl, streamUrl, title, thumb, author } = {}) {
-  const base = await getAppBase();
   const primary = targetUrl || streamUrl || '';
   const params = new URLSearchParams();
   const yt = primary.match(YT_ID_RE);
@@ -96,7 +84,7 @@ async function openNimTube({ targetUrl, streamUrl, title, thumb, author } = {}) 
   if (title) params.set('title', String(title).slice(0, 200));
   if (thumb) params.set('thumb', thumb);
   if (author) params.set('author', author);
-  const openUrl = `${base}?${params.toString()}`;
+  const openUrl = `${NIMTUBE_APP_URL}?${params.toString()}`;
   await chrome.tabs.create({ url: openUrl });
   return openUrl;
 }

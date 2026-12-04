@@ -7,7 +7,6 @@
     "declarativeNetRequest",
     "activeTab",
     "contextMenus",
-    "storage",
     "scripting",
     "tabs",
     "cookies",

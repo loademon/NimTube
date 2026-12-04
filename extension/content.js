@@ -1,14 +1,10 @@
 // NimTube Bridge Content Script (Manifest V3)
 
-// If running on a NimTube host, save the origin for context-menu redirects
-if (
-  window.location.hostname.includes('localhost') ||
-  window.location.hostname.includes('127.0.0.1') ||
-  window.location.hostname.includes('nimtube.tr')
-) {
-  try {
-    chrome.storage?.local?.set({ nimtubeAppUrl: window.location.origin });
-  } catch (e) {}
+// "Send to NimTube" always opens the main site, never whichever NimTube host
+// (a subdomain, localhost) was visited last. A function rather than a const so
+// the script can be injected into the same tab more than once.
+function getNimTubeAppUrl() {
+  return 'https://nimtube.tr/';
 }
 
 function getExtensionVersion() {
@@ -192,15 +188,12 @@ if (window.location.hostname.includes('youtube.com')) {
         const url = window.location.href;
         const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))([\w-]{11})/);
         
-        chrome.storage?.local?.get(['nimtubeAppUrl'], (res) => {
-          const baseUrl = (res && res.nimtubeAppUrl) ? res.nimtubeAppUrl : 'https://nimtube.tr';
-          const cleanBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-          const targetUrl = match 
-            ? `${cleanBase}?v=${match[1]}` 
-            : `${cleanBase}?url=${encodeURIComponent(url)}`;
+        const appUrl = getNimTubeAppUrl();
+        const targetUrl = match
+          ? `${appUrl}?v=${match[1]}`
+          : `${appUrl}?url=${encodeURIComponent(url)}`;
 
-          window.open(targetUrl, '_blank');
-        });
+        window.open(targetUrl, '_blank');
       });
 
       // Insert at the very top of YouTube's context menu
@@ -621,19 +614,12 @@ if (window.location.hostname.includes('linkedin.com') && !window.__nimtubeLinked
   }
 
   function fallbackOpen(ctx) {
-    const open = (base) => {
-      const params = new URLSearchParams({ url: ctx.targetUrl });
-      if (ctx.streamUrl && ctx.streamUrl !== ctx.targetUrl) params.set('streamUrl', ctx.streamUrl);
-      if (ctx.title) params.set('title', ctx.title);
-      if (ctx.thumb) params.set('thumb', ctx.thumb);
-      if (ctx.author) params.set('author', ctx.author);
-      window.open(`${base.endsWith('/') ? base : `${base}/`}?${params.toString()}`, '_blank');
-    };
-    try {
-      chrome.storage.local.get(['nimtubeAppUrl'], (res) => open(res?.nimtubeAppUrl || 'https://nimtube.tr'));
-    } catch {
-      open('https://nimtube.tr');
-    }
+    const params = new URLSearchParams({ url: ctx.targetUrl });
+    if (ctx.streamUrl && ctx.streamUrl !== ctx.targetUrl) params.set('streamUrl', ctx.streamUrl);
+    if (ctx.title) params.set('title', ctx.title);
+    if (ctx.thumb) params.set('thumb', ctx.thumb);
+    if (ctx.author) params.set('author', ctx.author);
+    window.open(`${getNimTubeAppUrl()}?${params.toString()}`, '_blank');
   }
 
   function injectLinkedInButtons() {
@@ -823,7 +809,7 @@ if ((window.location.hostname.includes('twitter.com') || window.location.hostnam
       clip: clipIndex !== undefined && clipIndex >= 0 ? clipIndex : undefined,
     };
 
-    const open = (base) => {
+    const open = () => {
       const params = new URLSearchParams({ url: ctx.targetUrl });
       if (ctx.streamUrl && ctx.streamUrl !== ctx.targetUrl) params.set('streamUrl', ctx.streamUrl);
       if (ctx.title) params.set('title', ctx.title);
@@ -832,17 +818,15 @@ if ((window.location.hostname.includes('twitter.com') || window.location.hostnam
       if (ctx.isQuote) params.set('isQuote', 'true');
       if (ctx.quotedUrl) params.set('quotedUrl', ctx.quotedUrl);
       if (ctx.clip !== undefined) params.set('clip', String(ctx.clip));
-      window.open(`${base.endsWith('/') ? base : `${base}/`}?${params.toString()}`, '_blank');
+      window.open(`${getNimTubeAppUrl()}?${params.toString()}`, '_blank');
     };
 
     try {
       chrome.runtime.sendMessage({ type: 'OPEN_NIMTUBE', payload: ctx }, (resp) => {
-        if (chrome.runtime.lastError || !resp?.success) {
-          chrome.storage.local.get(['nimtubeAppUrl'], (res) => open(res?.nimtubeAppUrl || 'https://nimtube.tr'));
-        }
+        if (chrome.runtime.lastError || !resp?.success) open();
       });
     } catch {
-      open('https://nimtube.tr');
+      open();
     }
   }
 
@@ -867,23 +851,21 @@ if ((window.location.hostname.includes('twitter.com') || window.location.hostnam
       thumb: video?.getAttribute('poster') || undefined,
     };
 
-    const open = (base) => {
+    const open = () => {
       const params = new URLSearchParams({ url: ctx.targetUrl });
       if (ctx.streamUrl && ctx.streamUrl !== ctx.targetUrl) params.set('streamUrl', ctx.streamUrl);
       if (ctx.title) params.set('title', ctx.title);
       if (ctx.author) params.set('author', ctx.author);
       if (ctx.thumb) params.set('thumb', ctx.thumb);
-      window.open(`${base.endsWith('/') ? base : `${base}/`}?${params.toString()}`, '_blank');
+      window.open(`${getNimTubeAppUrl()}?${params.toString()}`, '_blank');
     };
 
     try {
       chrome.runtime.sendMessage({ type: 'OPEN_NIMTUBE', payload: ctx }, (resp) => {
-        if (chrome.runtime.lastError || !resp?.success) {
-          chrome.storage.local.get(['nimtubeAppUrl'], (res) => open(res?.nimtubeAppUrl || 'https://nimtube.tr'));
-        }
+        if (chrome.runtime.lastError || !resp?.success) open();
       });
     } catch {
-      open('https://nimtube.tr');
+      open();
     }
   }
 

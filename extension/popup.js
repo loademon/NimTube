@@ -1,6 +1,7 @@
 // NimTube Bridge Minimal Popup Script
 
-const DEFAULT_APP_URL = 'https://nimtube.tr';
+// Always the main site, never whichever NimTube host was visited last.
+const NIMTUBE_APP_URL = 'https://nimtube.tr/';
 
 document.addEventListener('DOMContentLoaded', async () => {
   const ytWrap = document.getElementById('yt-wrap');
@@ -9,12 +10,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const dlBtn = document.getElementById('dl-btn');
   const openBtn = document.getElementById('open-btn');
 
-  let baseUrl = DEFAULT_APP_URL;
-  try {
-    const res = await chrome.storage.local.get(['nimtubeAppUrl']);
-    if (res?.nimtubeAppUrl) baseUrl = res.nimtubeAppUrl;
-  } catch (e) {}
-  const cleanBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  const cleanBase = NIMTUBE_APP_URL;
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

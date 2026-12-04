@@ -333,7 +333,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
       if (message.type === 'PING') {
-        const ver = chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '1.2.0';
+        const ver = chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '1.2.1';
         sendResponse({ success: true, version: ver });
         return;
       }

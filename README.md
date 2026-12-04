@@ -8,7 +8,7 @@
 
 [![Live Web App](https://img.shields.io/badge/Live%20App-nimtube.tr-E62117?style=flat&logo=youtube&logoColor=white)](https://nimtube.tr/)
 [![Version](https://img.shields.io/badge/version-v1.2.0-blue?style=flat)](https://nimtube.tr/?view=releases)
-[![VirusTotal Clean](https://img.shields.io/badge/VirusTotal-0%2F62%20Clean-emerald?style=flat&logo=virustotal)](https://www.virustotal.com/gui/file/a9ce617d284b06a7f40ce9bfb3f3c1f4b33fc2ba9b23b7c0b5f13d12366ad4ec/detection)
+[![VirusTotal Clean](https://img.shields.io/badge/VirusTotal-0%2F62%20Clean-emerald?style=flat&logo=virustotal)](https://www.virustotal.com/gui/file/f1dfb1704fac6f354f0cd3ab17fe6be00d8089a96d6383eb634c0ed404bb090a/detection)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?style=flat&logo=react&logoColor=black)](https://react.dev/)
@@ -133,13 +133,13 @@ YouTube indirme araçları Google'ın mağaza politikaları gereği Chrome Web M
 ## Güvenlik ve Gizlilik
 
 <<<<<<< HEAD
-[![VirusTotal Scan: 0/65 Clean](public/guide/virustotal-report.png)](https://www.virustotal.com/gui/file/a9ce617d284b06a7f40ce9bfb3f3c1f4b33fc2ba9b23b7c0b5f13d12366ad4ec/detection)
+[![VirusTotal Scan: 0/65 Clean](public/guide/virustotal-report.png)](https://www.virustotal.com/gui/file/f1dfb1704fac6f354f0cd3ab17fe6be00d8089a96d6383eb634c0ed404bb090a/detection)
 
-- **Otomatik CI/CD Güvenlik Doğrulaması:** GitHub Actions (`.github/workflows/ci.yml`), her kod değişiminde eklenti zip'ini derler, SHA-256 hash'ini hesaplar ve VirusTotal API v3 (`/api/v3/files/{id}`) üzerinden otomatik olarak tarama sonucunu teyit eder. [Resmi VirusTotal Raporunu İncele](https://www.virustotal.com/gui/file/a9ce617d284b06a7f40ce9bfb3f3c1f4b33fc2ba9b23b7c0b5f13d12366ad4ec/detection).
+- **Otomatik CI/CD Güvenlik Doğrulaması:** GitHub Actions (`.github/workflows/ci.yml`), her kod değişiminde eklenti zip'ini derler, SHA-256 hash'ini hesaplar ve VirusTotal API v3 (`/api/v3/files/{id}`) üzerinden otomatik olarak tarama sonucunu teyit eder. [Resmi VirusTotal Raporunu İncele](https://www.virustotal.com/gui/file/f1dfb1704fac6f354f0cd3ab17fe6be00d8089a96d6383eb634c0ed404bb090a/detection).
 =======
-[![VirusTotal Scan: 0/65 Clean](public/guide/virustotal-report.png)](https://www.virustotal.com/gui/file/a9ce617d284b06a7f40ce9bfb3f3c1f4b33fc2ba9b23b7c0b5f13d12366ad4ec/detection)
+[![VirusTotal Scan: 0/65 Clean](public/guide/virustotal-report.png)](https://www.virustotal.com/gui/file/f1dfb1704fac6f354f0cd3ab17fe6be00d8089a96d6383eb634c0ed404bb090a/detection)
 
-- **Otomatik CI/CD Güvenlik Doğrulaması:** GitHub Actions (`.github/workflows/ci.yml`), her kod değişiminde eklenti zip'ini derler, SHA-256 hash'ini hesaplar ve VirusTotal API v3 (`/api/v3/files/{id}`) üzerinden otomatik olarak tarama sonucunu teyit eder. [Resmi VirusTotal Raporunu İncele](https://www.virustotal.com/gui/file/a9ce617d284b06a7f40ce9bfb3f3c1f4b33fc2ba9b23b7c0b5f13d12366ad4ec/detection).
+- **Otomatik CI/CD Güvenlik Doğrulaması:** GitHub Actions (`.github/workflows/ci.yml`), her kod değişiminde eklenti zip'ini derler, SHA-256 hash'ini hesaplar ve VirusTotal API v3 (`/api/v3/files/{id}`) üzerinden otomatik olarak tarama sonucunu teyit eder. [Resmi VirusTotal Raporunu İncele](https://www.virustotal.com/gui/file/f1dfb1704fac6f354f0cd3ab17fe6be00d8089a96d6383eb634c0ed404bb090a/detection).
 >>>>>>> e1a7547 (docs: add detailed roadmap and future plans to README)
 - Eklenti yalnızca `*.youtube.com` ve `*.googlevideo.com` alan adlarına erişim izni ister.
 - Tarayıcı geçmişinize, çerezlerinize, şifrelerinize veya diğer sekmelerinize kesinlikle erişmez.

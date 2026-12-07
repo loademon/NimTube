@@ -21,7 +21,12 @@ function setupContextMenu() {
         id: 'nimtube-download',
         title: 'NimTube ile İndir',
         contexts: ['page', 'video', 'link', 'image', 'frame'],
-        documentUrlPatterns: ['*://*.youtube.com/*', '*://*.linkedin.com/*'],
+        documentUrlPatterns: [
+          '*://*.youtube.com/*',
+          '*://*.linkedin.com/*',
+          '*://x.com/i/broadcasts/*',
+          '*://twitter.com/i/broadcasts/*',
+        ],
       }, () => {
         if (chrome.runtime.lastError) {
           console.warn('[NimTube Bridge] contextMenu create:', chrome.runtime.lastError.message);
@@ -329,11 +334,87 @@ async function resolveLinkedInPage(url) {
   return { html, finalUrl: res.url, ...parseHtmlMeta(html) };
 }
 
+// --- X (Twitter) broadcast resolution ---
+
+const X_BROADCAST_RE = /(?:x|twitter)\.com\/i\/broadcasts\/([A-Za-z0-9]+)/i;
+
+function decodeHtmlEntities(text) {
+  return String(text || '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/** All <meta property|name="…" content="…"> pairs of a page, attribute order independent. */
+function readMetaTags(html) {
+  const meta = {};
+  const tagRe = /<meta\s+([^>]+?)\/?>/gi;
+  let tag;
+  while ((tag = tagRe.exec(html)) !== null) {
+    const attrs = {};
+    const attrRe = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    let a;
+    while ((a = attrRe.exec(tag[1])) !== null) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? '';
+    const key = attrs.property || attrs.name;
+    if (key && attrs.content !== undefined && !(key in meta)) meta[key] = decodeHtmlEntities(attrs.content);
+  }
+  return meta;
+}
+
+/**
+ * Reads a broadcast (x.com/i/broadcasts/<id>) from its public page: X renders the
+ * replay's HLS master playlist and the broadcast details into the page's meta tags,
+ * no sign-in needed.
+ */
+async function resolveXBroadcast(url) {
+  const broadcastId = String(url || '').match(X_BROADCAST_RE)?.[1];
+  if (!broadcastId) throw new Error('Geçerli bir X yayın bağlantısı değil.');
+
+  const pageUrl = `https://x.com/i/broadcasts/${broadcastId}`;
+  const res = await fetch(pageUrl, {
+    credentials: 'omit',
+    headers: { Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.8' },
+  });
+  if (res.status === 404) throw new Error('Bu yayın bulunamadı. Silinmiş ya da gizlenmiş olabilir.');
+  if (!res.ok) throw new Error(`X yayın sayfası alınamadı (HTTP ${res.status}).`);
+  const meta = readMetaTags(await res.text());
+
+  const toNumber = (value) => {
+    const n = parseInt(String(value || '').replace(/\D/g, ''), 10);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const streamUrl = meta['og:video:secure_url'] || meta['og:video:url'] || '';
+
+  return {
+    broadcastId,
+    pageUrl,
+    streamUrl: /^https:\/\//i.test(streamUrl) ? streamUrl : '',
+    title: meta['twitter:text:broadcast_title'] || meta['og:description'] || '',
+    author: meta['twitter:text:broadcaster_display_name'] || meta['og:title'] || '',
+    handle: meta['twitter:text:broadcaster_username'] || (meta['twitter:creator'] || '').replace(/^@/, ''),
+    thumbnailUrl:
+      meta['twitter:image:broadcast_thumbnail_original:src'] ||
+      meta['twitter:image:broadcast_thumbnail:src'] ||
+      meta['og:image'] ||
+      '',
+    state: (meta['twitter:string:broadcast_state'] || '').toUpperCase(),
+    startTime: toNumber(meta['twitter:string:broadcast_start_time']),
+    endTime: toNumber(meta['twitter:string:broadcast_end_time']),
+    width: toNumber(meta['twitter:text:broadcast_width'] || meta['og:video:width']),
+    height: toNumber(meta['twitter:text:broadcast_height'] || meta['og:video:height']),
+    viewCount: toNumber(meta['twitter:data2']),
+  };
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
       if (message.type === 'PING') {
-        const ver = chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '1.2.1';
+        const ver = chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '1.2.2';
         sendResponse({ success: true, version: ver });
         return;
       }
@@ -473,6 +554,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ success: true, ...page });
         } catch (err) {
           sendResponse({ success: false, error: err?.message || 'LinkedIn sayfası alınırken ağ hatası oluştu.' });
+        }
+        return;
+      }
+
+      if (message.type === 'RESOLVE_X_BROADCAST') {
+        try {
+          const result = await resolveXBroadcast(message.payload?.url);
+          sendResponse({ success: true, ...result });
+        } catch (err) {
+          sendResponse({ success: false, error: err?.message || 'X yayın sayfası alınırken ağ hatası oluştu.' });
         }
         return;
       }

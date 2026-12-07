@@ -11,7 +11,7 @@ function getExtensionVersion() {
   try {
     return chrome.runtime.getManifest().version;
   } catch (e) {
-    return '1.2.1';
+    return '1.2.2';
   }
 }
 

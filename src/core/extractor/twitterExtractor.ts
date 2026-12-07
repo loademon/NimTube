@@ -10,6 +10,11 @@ import type {
 } from '../types';
 import { formatDuration } from './innertubeParser';
 import { isMasterPlaylist, parseMasterM3u8 } from '../network/hlsDownloader';
+import {
+  getExtensionStatus,
+  isExtensionAvailable,
+  resolveXBroadcastViaExtension,
+} from '../extension/extensionBridge';
 
 export interface TwitterHints {
   streamUrl?: string;
@@ -50,12 +55,23 @@ export function extractTweetId(url: string): string | null {
 }
 
 /**
+ * Extracts the broadcast ID from an X live broadcast URL (x.com/i/broadcasts/<id>).
+ */
+export function extractBroadcastId(url: string): string | null {
+  if (!url) return null;
+  return url.match(/(?:twitter\.com|x\.com)\/i\/broadcasts\/([A-Za-z0-9]+)/i)?.[1] || null;
+}
+
+/**
  * Canonicalizes Twitter / X URLs.
  */
 export function normalizeTwitterUrl(raw: string): string {
   let url = raw.trim();
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
   if (/video\.twimg\.com/i.test(url)) return url;
+
+  const broadcastId = extractBroadcastId(url);
+  if (broadcastId) return `https://x.com/i/broadcasts/${broadcastId}`;
 
   try {
     const u = new URL(url);
@@ -292,6 +308,135 @@ function buildVxTweetMeta(data: any, withQuote = true): TweetMeta {
 }
 
 /**
+ * X live broadcasts (x.com/i/broadcasts/<id>): the replay is an HLS stream on
+ * Periscope's CDN (pscp.tv). The broadcast page is read through the extension,
+ * which also lifts CORS on pscp.tv so the playlists and segments can be fetched.
+ */
+async function extractTwitterBroadcast(url: string): Promise<VideoInfo> {
+  const needsUpdate = () => {
+    const status = getExtensionStatus();
+    return status.available && status.outdated;
+  };
+
+  if (!isExtensionAvailable()) {
+    throw new Error('X canlı yayınlarını indirmek için NimTube Bridge eklentisi gereklidir.');
+  }
+
+  let bc;
+  try {
+    bc = await resolveXBroadcastViaExtension(url);
+  } catch (err: any) {
+    if (needsUpdate()) {
+      throw new Error('X canlı yayınlarını indirmek için NimTube Bridge eklentisini güncelleyin.');
+    }
+    throw err;
+  }
+
+  if (bc.state === 'RUNNING') {
+    throw new Error('Bu yayın hâlâ canlı. Yayın bittikten sonra kaydını indirebilirsiniz.');
+  }
+  if (bc.state === 'NOT_STARTED') {
+    throw new Error('Bu yayın henüz başlamadı.');
+  }
+  if (!bc.streamUrl) {
+    throw new Error('Bu yayının kaydı bulunamadı. Kayıt kapatılmış ya da silinmiş olabilir.');
+  }
+
+  let manifestText: string;
+  try {
+    const res = await fetch(bc.streamUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    manifestText = await res.text();
+  } catch (err: any) {
+    if (needsUpdate()) {
+      throw new Error('X canlı yayınlarını indirmek için NimTube Bridge eklentisini güncelleyin.');
+    }
+    throw new Error(`Yayın kaydının oynatma listesi alınamadı (${err?.message || 'ağ hatası'}).`);
+  }
+
+  const formats: VideoFormat[] = [];
+  if (isMasterPlaylist(manifestText)) {
+    const seen = new Set<string>();
+    // Highest first; X lists some playlists under two resolutions, so keep the first of each.
+    for (const s of parseMasterM3u8(manifestText, bc.streamUrl)) {
+      if (seen.has(s.url)) continue;
+      seen.add(s.url);
+      formats.push({
+        formatId: `tw-bc-hls-${s.qualityLabel}`,
+        qualityLabel: `${s.qualityLabel} (HLS)`,
+        resolution: s.resolution,
+        ext: 'mp4',
+        hasVideo: true,
+        hasAudio: true,
+        isAdaptive: true,
+        url: s.url,
+        audioUrl: s.audioUrl,
+        bitrate: s.bitrate,
+      });
+    }
+  }
+  if (formats.length === 0) {
+    formats.push({
+      formatId: 'tw-bc-hls',
+      qualityLabel: 'Orijinal Kalite (HLS)',
+      ext: 'mp4',
+      hasVideo: true,
+      hasAudio: true,
+      isAdaptive: true,
+      url: bc.streamUrl,
+    });
+  }
+
+  const best = formats[0];
+  const duration =
+    bc.startTime && bc.endTime && bc.endTime > bc.startTime ? Math.round((bc.endTime - bc.startTime) / 1000) : 0;
+  const author = bc.author || DEFAULT_CHANNEL;
+  const title = bc.title || `${author} canlı yayını`;
+  const canonicalUrl = bc.pageUrl || url;
+
+  return {
+    id: bc.broadcastId,
+    title,
+    channel: bc.handle ? `${author} (@${bc.handle})` : author,
+    channelUrl: bc.handle ? `https://x.com/${bc.handle}` : canonicalUrl,
+    duration,
+    durationFormatted: formatDuration(duration),
+    viewCount: bc.viewCount || 0,
+    viewCountFormatted: bc.viewCount ? `${bc.viewCount.toLocaleString('tr-TR')} görüntülenme` : '',
+    uploadDate: new Date(bc.startTime || Date.now()).toLocaleDateString('tr-TR'),
+    thumbnailUrl: bc.thumbnailUrl || DEFAULT_THUMB,
+    description: title,
+    formats,
+    audioFormats: [
+      {
+        formatId: 'tw-bc-audio-m4a',
+        qualityLabel: 'Orijinal Ses (M4A)',
+        ext: 'm4a',
+        hasVideo: false,
+        hasAudio: true,
+        isAdaptive: true,
+        bitrate: 128000,
+        url: best.url,
+        audioUrl: best.audioUrl,
+      },
+    ],
+    subtitles: [],
+    originalUrl: canonicalUrl,
+    platform: 'twitter',
+    tweet: {
+      url: canonicalUrl,
+      authorName: author,
+      authorHandle: bc.handle,
+      text: title,
+      createdAt: bc.startTime,
+      media: bc.thumbnailUrl
+        ? [{ type: 'video', url: bc.thumbnailUrl, width: bc.width, height: bc.height, durationSeconds: duration || undefined }]
+        : [],
+    },
+  };
+}
+
+/**
  * Extracts video formats, photos, quoted tweet, title, author, and thumbnail from a tweet or media URL.
  */
 export async function extractTwitterInfo(
@@ -300,6 +445,12 @@ export async function extractTwitterInfo(
   hints?: TwitterHints
 ): Promise<VideoInfo> {
   const url = normalizeTwitterUrl(rawUrl);
+
+  const broadcastId = extractBroadcastId(url);
+  if (broadcastId) {
+    return await extractTwitterBroadcast(url);
+  }
+
   const tweetId = extractTweetId(url);
 
   // Case A: Direct media URL on video.twimg.com without tweet ID

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NimTube Bridge",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "NimTube web uygulaması için doğrudan kullanıcı IP'si üzerinden CORS engelsiz medya köprüsü.",
   "permissions": [
     "declarativeNetRequest",
@@ -27,6 +27,8 @@
     "*://*.x.com/*",
     "*://x.com/*",
     "*://*.twimg.com/*",
+    "*://*.pscp.tv/*",
+    "*://*.periscope.tv/*",
     "http://localhost/*",
     "http://127.0.0.1/*",
     "https://nimtube.tr/*",

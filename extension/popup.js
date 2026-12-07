@@ -27,6 +27,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
 
+      const broadcast = tab.url.match(/(?:x|twitter)\.com\/i\/broadcasts\/([A-Za-z0-9]+)/i);
+      if (broadcast) {
+        ytWrap.style.display = 'block';
+        defaultWrap.style.display = 'none';
+        dlBtn.textContent = 'Yayını İndir';
+        videoName.textContent = tab.title
+          ? tab.title.replace(/\s*\/\s*X\s*$/, '').replace(/\s*-\s*[^-]+ tarafından Canlı Yayın$/, '')
+          : 'X Canlı Yayını';
+
+        dlBtn.addEventListener('click', () => {
+          const payload = { targetUrl: `https://x.com/i/broadcasts/${broadcast[1]}` };
+          chrome.runtime.sendMessage({ type: 'OPEN_NIMTUBE', payload }, () => window.close());
+        });
+        return;
+      }
+
       if (tab.url.includes('linkedin.com')) {
         ytWrap.style.display = 'block';
         defaultWrap.style.display = 'none';

@@ -1,4 +1,4 @@
-export const LATEST_EXTENSION_VERSION = '1.2.1';
+export const LATEST_EXTENSION_VERSION = '1.2.2';
 
 export interface ExtensionStatus {
   available: boolean;
@@ -263,6 +263,44 @@ export async function resolveLinkedInViaExtension(url: string): Promise<LinkedIn
     title: res.title,
     thumbnailUrl: res.thumbnailUrl,
     author: res.author,
+  };
+}
+
+export interface XBroadcastResolveResult {
+  broadcastId: string;
+  pageUrl: string;
+  /** HLS master playlist of the replay; empty while the broadcast has no recording. */
+  streamUrl: string;
+  title: string;
+  author: string;
+  handle: string;
+  thumbnailUrl: string;
+  /** X's broadcast state, e.g. ENDED, RUNNING, NOT_STARTED, TIMED_OUT. */
+  state: string;
+  startTime?: number;
+  endTime?: number;
+  width?: number;
+  height?: number;
+  viewCount?: number;
+}
+
+// 1.6 Resolve an X (Twitter) broadcast (x.com/i/broadcasts/<id>) via extension
+export async function resolveXBroadcastViaExtension(url: string): Promise<XBroadcastResolveResult> {
+  const res = await sendExtensionRequest('RESOLVE_X_BROADCAST', { url }, 30000);
+  return {
+    broadcastId: res.broadcastId,
+    pageUrl: res.pageUrl,
+    streamUrl: res.streamUrl || '',
+    title: res.title || '',
+    author: res.author || '',
+    handle: res.handle || '',
+    thumbnailUrl: res.thumbnailUrl || '',
+    state: res.state || '',
+    startTime: res.startTime,
+    endTime: res.endTime,
+    width: res.width,
+    height: res.height,
+    viewCount: res.viewCount,
   };
 }
 

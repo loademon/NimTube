@@ -1,4 +1,4 @@
-export const LATEST_EXTENSION_VERSION = '1.2.3';
+export const LATEST_EXTENSION_VERSION = '1.2.4';
 
 export interface ExtensionStatus {
   available: boolean;

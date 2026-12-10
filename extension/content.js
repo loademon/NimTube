@@ -11,7 +11,7 @@ function getExtensionVersion() {
   try {
     return chrome.runtime.getManifest().version;
   } catch (e) {
-    return '1.2.3';
+    return '1.2.4';
   }
 }
 
@@ -660,14 +660,18 @@ if (window.location.hostname.includes('linkedin.com') && !window.__nimtubeLinked
 if ((window.location.hostname.includes('twitter.com') || window.location.hostname.includes('x.com')) && !window.__nimtubeTwitterReady) {
   window.__nimtubeTwitterReady = true;
 
+  const TW_VIDEO_WRAPPER = '[data-testid="videoComponent"], [data-testid="videoPlayer"], [data-testid="tweetPhoto"]';
+
   function ensureTwitterStyles() {
     if (document.getElementById('nimtube-tw-styles')) return;
     const style = document.createElement('style');
     style.id = 'nimtube-tw-styles';
     style.textContent = `
       .nimtube-tw-btn {
-        position: fixed !important;
-        z-index: 2147483000 !important;
+        position: absolute !important;
+        top: 10px !important;
+        right: 10px !important;
+        z-index: 99999 !important;
         display: inline-flex !important;
         align-items: center !important;
         gap: 6px !important;
@@ -683,12 +687,9 @@ if ((window.location.hostname.includes('twitter.com') || window.location.hostnam
         border-radius: 20px !important;
         cursor: pointer !important;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
-        transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s, transform 0.2s !important;
+        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
         opacity: 0.9 !important;
         user-select: none !important;
-      }
-      .nimtube-tw-btn[hidden] {
-        display: none !important;
       }
       .nimtube-tw-btn:hover {
         opacity: 1 !important;
@@ -876,110 +877,30 @@ if ((window.location.hostname.includes('twitter.com') || window.location.hostnam
     }
   }
 
-  // --- Floating "NimTube'a Gönder" button for the video under the pointer ---
-  // It lives in its own layer on <body>, never inside X's player: anything added to the
-  // player's tree sits in its stacking context and pointer handling, and with X's
-  // redesigned player that broke the volume control. The button shows only while the
-  // pointer is over a video and hides while one of the player's own popups is open.
-
-  let floatBtn = null;
-  let hoverVideo = null;
-  let lastPointer = null;
-  let framePending = false;
-
-  function ensureFloatButton() {
-    if (floatBtn && floatBtn.isConnected) return floatBtn;
-    floatBtn = document.createElement('div');
-    floatBtn.className = 'nimtube-tw-btn';
-    floatBtn.hidden = true;
-    floatBtn.setAttribute('role', 'button');
-    floatBtn.title = "NimTube'a Gönder (Video, Ses & Studio Araçları)";
-    floatBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-9l6 4.5-6 4.5z"/></svg><span>NimTube\'a Gönder</span>';
-    // Keep the press from reaching X (it would start/stop the video or open the post).
-    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'pointerup']) {
-      floatBtn.addEventListener(type, (e) => e.stopPropagation());
-    }
-    floatBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      if (hoverVideo) openFromTwitterVideo(hoverVideo);
-    });
-    (document.body || document.documentElement).appendChild(floatBtn);
-    return floatBtn;
-  }
-
-  /** The player root that holds a <video> and X's own controls. */
-  function playerRootOf(video) {
-    return video.closest('[data-testid="videoComponent"], [data-testid="videoPlayer"]') || video.parentElement;
-  }
-
-  /** The video whose player is the topmost thing at (x, y), ignoring our own button. */
-  function videoAtPoint(x, y) {
-    const target = document.elementsFromPoint(x, y).find((el) => !floatBtn || !floatBtn.contains(el));
-    if (!target) return null;
-    for (const video of document.querySelectorAll('video')) {
-      const root = playerRootOf(video);
-      if (!root || !root.contains(target)) continue;
-      const r = video.getBoundingClientRect();
-      if (r.width < 160 || r.height < 90) return null;
-      // A player popup (volume slider, settings menu) is open: stay out of its way.
-      if (root.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return null;
-      return video;
-    }
-    return null;
-  }
-
-  function updateFloatButton() {
-    framePending = false;
-    const btn = ensureFloatButton();
-    hoverVideo = lastPointer ? videoAtPoint(lastPointer.x, lastPointer.y) : null;
-    if (!hoverVideo) {
-      btn.hidden = true;
-      return;
-    }
-    const r = hoverVideo.getBoundingClientRect();
-    // Stay below X's sticky page header when the video is partly scrolled under it.
-    const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--x-page-header-h')) || 0;
-    const top = Math.max(r.top, headerH) + 10;
-    if (top + 40 > r.bottom) {
-      btn.hidden = true;
-      return;
-    }
-    btn.style.top = `${Math.round(top)}px`;
-    btn.style.left = `${Math.round(r.left + 10)}px`;
-    btn.hidden = false;
-  }
-
-  function scheduleFloatUpdate() {
-    if (framePending) return;
-    framePending = true;
-    requestAnimationFrame(updateFloatButton);
-  }
-
-  document.addEventListener(
-    'pointermove',
-    (e) => {
-      lastPointer = { x: e.clientX, y: e.clientY };
-      scheduleFloatUpdate();
-    },
-    { passive: true, capture: true }
-  );
-  // Timeline scrolling moves videos under a still pointer.
-  window.addEventListener('scroll', scheduleFloatUpdate, { passive: true, capture: true });
-  document.addEventListener(
-    'mouseout',
-    (e) => {
-      if (e.relatedTarget) return; // still inside the page
-      lastPointer = null;
-      scheduleFloatUpdate();
-    },
-    true
-  );
-
   function injectTwitterButtons() {
     ensureTwitterStyles();
 
-    // Tweet Action Bar Button (in reply/retweet/like row)
+    // 1. In-video Overlay Button ("NimTube'a Gönder")
+    for (const video of document.querySelectorAll('video')) {
+      if (video.getBoundingClientRect().width < 160) continue;
+      const wrapper = video.closest(TW_VIDEO_WRAPPER) || video.parentElement;
+      if (!wrapper || wrapper.querySelector(':scope > .nimtube-tw-btn')) continue;
+
+      const btn = document.createElement('div');
+      btn.className = 'nimtube-tw-btn';
+      btn.title = "NimTube'a Gönder (Video, Ses & Studio Araçları)";
+      btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-9l6 4.5-6 4.5z"/></svg><span>NimTube\'a Gönder</span>';
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        openFromTwitterVideo(video);
+      });
+
+      if (window.getComputedStyle(wrapper).position === 'static') wrapper.style.position = 'relative';
+      wrapper.appendChild(btn);
+    }
+
+    // 2. Tweet Action Bar Button (in reply/retweet/like row)
     for (const group of document.querySelectorAll('article [role="group"]')) {
       if (group.querySelector('.nimtube-tw-action-btn')) continue;
 

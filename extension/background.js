@@ -414,7 +414,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
       if (message.type === 'PING') {
-        const ver = chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '1.2.4';
+        const ver = chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '1.2.5';
         sendResponse({ success: true, version: ver });
         return;
       }

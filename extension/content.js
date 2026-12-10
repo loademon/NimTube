@@ -11,7 +11,7 @@ function getExtensionVersion() {
   try {
     return chrome.runtime.getManifest().version;
   } catch (e) {
-    return '1.2.4';
+    return '1.2.5';
   }
 }
 
@@ -901,8 +901,14 @@ if ((window.location.hostname.includes('twitter.com') || window.location.hostnam
     }
 
     // 2. Tweet Action Bar Button (in reply/retweet/like row)
+    // Only the engagement row: X's player also uses role="group" (volume slider, seek bar),
+    // and a button added there breaks the slider's layout.
     for (const group of document.querySelectorAll('article [role="group"]')) {
       if (group.querySelector('.nimtube-tw-action-btn')) continue;
+      const isEngagementRow = group.querySelector(
+        '[data-engagement-action="reply"], [data-engagement-action="like"], [data-testid="reply"], [data-testid="like"]'
+      );
+      if (!isEngagementRow) continue;
 
       const tweet = findTweetContainer(group);
       if (!tweet) continue;
